@@ -79,19 +79,13 @@ export default function Register({ pengaturan }) {
 
     // Logika validasi password real-time
     const passwordsMatch = data.password && data.password === data.password_confirmation;
-    const showMatchError = data.password_confirmation.length > 0 && !passwordsMatch;
+    
+    // PERBAIKAN: Hanya tampilkan error jika panjang konfirmasi >= panjang password asli, tapi tidak cocok
+    const showMatchError = data.password.length > 0 && data.password_confirmation.length >= data.password.length && !passwordsMatch;
 
-    // Logika kekuatan password
-    const getPasswordStrength = (pass) => {
-        if (!pass) return 0;
-        let score = 0;
-        if (pass.length >= 8) score++;
-        if (/[A-Z]/.test(pass)) score++;
-        if (/[0-9]/.test(pass)) score++;
-        if (/[^A-Za-z0-9]/.test(pass)) score++;
-        return score;
-    };
-    const strength = getPasswordStrength(data.password);
+    // Syarat Kata Sandi (Sesuai Gambar)
+    const isCapitalized = /^[A-Z]/.test(data.password);
+    const isMinLength = data.password.length >= 8;
 
     const submit = (e) => {
         e.preventDefault();
@@ -99,7 +93,7 @@ export default function Register({ pengaturan }) {
     };
 
     const nikValid = cekResult?.valid === true;
-    const isFormInvalid = !nikValid || !data.password || !passwordsMatch || data.password.length < 8;
+    const isFormInvalid = !nikValid || !data.password || !passwordsMatch || !isCapitalized || !isMinLength;
 
     // Kurva animasi cubic-bezier khas Apple
     const appleEase = [0.16, 1, 0.3, 1];
@@ -118,7 +112,7 @@ export default function Register({ pengaturan }) {
                     className="w-full max-w-6xl bg-white rounded-[2.5rem] shadow-2xl shadow-emerald-950/10 border border-emerald-950/10 overflow-hidden flex flex-col lg:flex-row min-h-[750px]"
                 >
                     
-                    {/* ═══ HEADER FOTO MOBILE (Tampil di Layar Kecil) ═══ */}
+                    {/* ═══ HEADER FOTO MOBILE ═══ */}
                     <div className="lg:hidden relative h-52 bg-emerald-950 overflow-hidden flex flex-col justify-between p-6">
                         <motion.img
                             initial={{ scale: 1.12, opacity: 0.5 }}
@@ -151,9 +145,8 @@ export default function Register({ pengaturan }) {
                         </div>
                     </div>
 
-                    {/* ═══ KIRI: VISUAL FOTO & BRANDING DESKTOP (3 Warna: Putih, Hijau Cerah, Hijau Gelap) ═══ */}
+                    {/* ═══ KIRI: VISUAL FOTO & BRANDING DESKTOP ═══ */}
                     <div className="hidden lg:flex lg:w-5/12 relative bg-emerald-950 p-12 flex-col justify-between overflow-hidden">
-                        {/* Background Foto Full-Bleed dengan Animasi Zoom-Out Apple */}
                         <motion.div
                             initial={{ scale: 1.14, opacity: 0.45 }}
                             animate={{ scale: 1, opacity: 1 }}
@@ -168,10 +161,8 @@ export default function Register({ pengaturan }) {
                             />
                         </motion.div>
 
-                        {/* Overlay Gradient Hijau Gelap agar teks putih kontras tajam */}
                         <div className="absolute inset-0 bg-gradient-to-b from-emerald-950/80 via-emerald-950/55 to-emerald-950/95 pointer-events-none" />
 
-                        {/* Logo & Judul */}
                         <motion.div
                             initial={{ opacity: 0, y: 20 }}
                             animate={{ opacity: 1, y: 0 }}
@@ -199,7 +190,6 @@ export default function Register({ pengaturan }) {
                             </p>
                         </motion.div>
 
-                        {/* Kartu Info KK Glassmorphism */}
                         <motion.div
                             initial={{ opacity: 0, y: 24 }}
                             animate={{ opacity: 1, y: 0 }}
@@ -417,20 +407,29 @@ export default function Register({ pengaturan }) {
                                                 </button>
                                             </div>
                                             
-                                            {/* Indikator Kekuatan Password (3 Warna) */}
-                                            {data.password && (
-                                                <div className="mt-2.5 flex items-center gap-2.5">
-                                                    <div className="flex-1 flex gap-1.5 h-1.5">
-                                                        <div className={`flex-1 rounded-full transition-colors ${strength >= 1 ? (strength <= 2 ? 'bg-emerald-950' : 'bg-emerald-600') : 'bg-emerald-950/10'}`} />
-                                                        <div className={`flex-1 rounded-full transition-colors ${strength >= 2 ? (strength === 2 ? 'bg-emerald-950' : 'bg-emerald-600') : 'bg-emerald-950/10'}`} />
-                                                        <div className={`flex-1 rounded-full transition-colors ${strength >= 3 ? 'bg-emerald-600' : 'bg-emerald-950/10'}`} />
-                                                        <div className={`flex-1 rounded-full transition-colors ${strength >= 4 ? 'bg-emerald-600' : 'bg-emerald-950/10'}`} />
-                                                    </div>
-                                                    <span className={`text-xs font-bold ${strength <= 2 ? 'text-emerald-950' : 'text-emerald-600'}`}>
-                                                        {strength <= 1 ? 'Lemah' : strength === 2 ? 'Sedang' : 'Kuat'}
-                                                    </span>
-                                                </div>
-                                            )}
+                                            {/* Checklist Syarat Kata Sandi */}
+                                            <div className="mt-3 p-4 bg-emerald-50/50 border border-emerald-950/10 rounded-xl">
+                                                <p className="text-[11px] font-bold text-emerald-950/60 mb-2.5 uppercase tracking-wider">Syarat Kata Sandi:</p>
+                                                <ul className="space-y-2">
+                                                    <li className={`flex items-center gap-2 text-xs font-semibold transition-colors ${isCapitalized ? 'text-emerald-600' : 'text-red-500'}`}>
+                                                        {isCapitalized ? (
+                                                            <svg className="w-4 h-4 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2.5} d="M5 13l4 4L19 7" /></svg>
+                                                        ) : (
+                                                            <svg className="w-4 h-4 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2.5} d="M6 18L18 6M6 6l12 12" /></svg>
+                                                        )}
+                                                        Diawali dengan huruf besar (kapital)
+                                                    </li>
+                                                    <li className={`flex items-center gap-2 text-xs font-semibold transition-colors ${isMinLength ? 'text-emerald-600' : 'text-red-500'}`}>
+                                                        {isMinLength ? (
+                                                            <svg className="w-4 h-4 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2.5} d="M5 13l4 4L19 7" /></svg>
+                                                        ) : (
+                                                            <svg className="w-4 h-4 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2.5} d="M6 18L18 6M6 6l12 12" /></svg>
+                                                        )}
+                                                        Minimal 8 karakter (huruf/angka)
+                                                    </li>
+                                                </ul>
+                                            </div>
+
                                             {errors.password && (
                                                 <p className="mt-2 text-xs text-white bg-emerald-950 px-3.5 py-2 rounded-xl font-semibold flex items-center gap-2">
                                                     <span className="w-2 h-2 rounded-full bg-emerald-400 shrink-0" />
@@ -476,13 +475,15 @@ export default function Register({ pengaturan }) {
                                                 </button>
                                             </div>
 
-                                            {/* Pesan Langsung Jika Password Tidak Cocok */}
+                                            {/* Pesan Error HANYA Muncul Jika Panjang Sama / Lebih Tapi Beda */}
                                             {showMatchError && (
                                                 <p className="mt-2 text-xs text-white bg-emerald-950 px-3.5 py-2 rounded-xl font-semibold flex items-center gap-2">
                                                     <span className="w-2 h-2 rounded-full bg-emerald-400 shrink-0" />
                                                     Password tidak cocok.
                                                 </p>
                                             )}
+                                            
+                                            {/* Pesan Sukses Jika Cocok */}
                                             {passwordsMatch && data.password_confirmation && (
                                                 <p className="mt-2 text-xs text-emerald-600 font-bold flex items-center gap-1.5">
                                                     <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">

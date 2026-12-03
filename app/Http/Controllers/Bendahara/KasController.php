@@ -45,6 +45,7 @@ class KasController extends Controller
                     'jumlah' => (float) $i->jumlah,
                     'sumber' => 'Otomatis (Iuran)',
                     'is_manual' => false,
+                    'jenis_iuran' => $i->jenis, // ⭐ Tambahan untuk grouping laporan
                 ];
             });
 
@@ -114,6 +115,39 @@ class KasController extends Controller
             'saldo' => $totalMasuk - $totalKeluar,
         ];
 
+        // ═══ LOGIKA LAPORAN KEUANGAN (GROUPING) ═══
+        $laporan = [
+            'masuk' => [
+                'iuran' => [],
+                'manual' => 0,
+            ],
+            'keluar' => [
+                'setoran' => 0,
+                'manual' => 0,
+            ]
+        ];
+
+        foreach ($allTransactions as $trx) {
+            if ($trx['tipe'] === 'MASUK') {
+                if ($trx['is_manual']) {
+                    $laporan['masuk']['manual'] += $trx['jumlah'];
+                } else {
+                    $jenis = $trx['jenis_iuran'] ?? 'LAINNYA';
+                    if (!isset($laporan['masuk']['iuran'][$jenis])) {
+                        $laporan['masuk']['iuran'][$jenis] = ['total' => 0, 'count' => 0];
+                    }
+                    $laporan['masuk']['iuran'][$jenis]['total'] += $trx['jumlah'];
+                    $laporan['masuk']['iuran'][$jenis]['count']++;
+                }
+            } else {
+                if ($trx['is_manual']) {
+                    $laporan['keluar']['manual'] += $trx['jumlah'];
+                } else {
+                    $laporan['keluar']['setoran'] += $trx['jumlah'];
+                }
+            }
+        }
+
         // Manual Pagination
         $page = $request->get('page', 1);
         $perPage = 15;
@@ -127,8 +161,9 @@ class KasController extends Controller
 
         return Inertia::render('Bendahara/Kas/Index', [
             'transaksis' => $paginated,
-            'filters' => $request->only(['search', 'bulan', 'tipe', 'sumber']), // Kirim semua filter ke frontend
-            'stats' => $stats
+            'filters' => $request->only(['search', 'bulan', 'tipe', 'sumber']),
+            'stats' => $stats,
+            'laporan' => $laporan // ⭐ Kirim data laporan ke frontend
         ]);
     }
 

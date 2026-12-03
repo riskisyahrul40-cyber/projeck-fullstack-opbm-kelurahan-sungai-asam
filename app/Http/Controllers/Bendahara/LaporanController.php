@@ -8,7 +8,7 @@ use Inertia\Inertia;
 use App\Models\Iuran;
 use App\Models\SetoranRt;
 use App\Models\Keluarga;
-use App\Models\Kas; // ⭐ TAMBAHAN: Import Model Kas
+use App\Models\Kas;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
 use Carbon\Carbon;
@@ -16,6 +16,9 @@ use Barryvdh\DomPDF\Facade\Pdf;
 
 class LaporanController extends Controller
 {
+    // =========================================================================
+    // KODE LAMA (TIDAK DIUBAH SAMA SEKALI)
+    // =========================================================================
     private function getData($bulan, $filterJenis = 'ALL', $filterStatus = 'ALL')
     {
         $rtId = Auth::user()->rt_id;
@@ -51,7 +54,7 @@ class LaporanController extends Controller
             ->groupBy('jenis')
             ->get();
 
-        // ⭐ 3. TAMBAHAN: Ambil Data Kas Manual (Masuk & Keluar)
+        // ⭐ 3. Ambil Data Kas Manual (Masuk & Keluar)
         $kasMasuk = Kas::where('rt_id', $rtId)
             ->whereBetween('tanggal', [$startOfMonth, $endOfMonth])
             ->where('tipe', 'MASUK')
@@ -111,7 +114,6 @@ class LaporanController extends Controller
             'pemasukan' => $pemasukan,
             'pemasukan_lalu' => $pemasukanLalu,
             
-            // Data yang dikirim ke Frontend
             'total_iuran' => (float) $totalIuran,
             'kas_masuk' => (float) $kasMasuk,
             'total_pemasukan' => (float) $totalPemasukan,
@@ -136,7 +138,6 @@ class LaporanController extends Controller
 
         $data = $this->getData($bulan, $filterJenis);
 
-        // Detail Warga (Kode asli Anda tidak diubah)
         $detailWargaQuery = Keluarga::where('rt_id', Auth::user()->rt_id)
             ->where('status', 'AKTIF')
             ->with(['iuran' => function($q) use ($bulan, $filterJenis) {
@@ -211,5 +212,126 @@ class LaporanController extends Controller
         header("Expires: 0");
 
         return view('pdf.laporan_excel', compact('data'));
+    }
+
+    // =========================================================================
+    // ⭐ KODE BARU UNTUK LAPORAN KAS (SUDAH DIPERBAIKI PATH-NYA) ⭐
+    // =========================================================================
+
+    private function getDataKas(Request $request)
+    {
+        $rtId = Auth::user()->rt_id;
+
+        $kas = Kas::where('rt_id', $rtId)->get()->map(function($k) {
+            return [
+                'id' => 'kas-'.$k->id, 'real_id' => $k->id, 'tanggal' => $k->tanggal->format('Y-m-d'),
+                'keterangan' => $k->keterangan, 'tipe' => $k->tipe, 'jumlah' => (float) $k->jumlah,
+                'sumber' => 'Manual', 'is_manual' => true,
+            ];
+        });
+
+        $iuran = Iuran::with('keluarga')->whereHas('keluarga', fn($q) => $q->where('rt_id', $rtId))
+            ->where('status', 'LUNAS')->get()->map(function($i) {
+                return [
+                    'id' => 'iuran-'.$i->id, 'real_id' => $i->id, 'tanggal' => Carbon::parse($i->bulan)->format('Y-m-d'),
+                    'keterangan' => 'Iuran ' . str_replace('_', ' ', $i->jenis) . ' - ' . ($i->keluarga->nama_kk ?? 'Warga'),
+                    'tipe' => 'MASUK', 'jumlah' => (float) $i->jumlah, 'sumber' => 'Otomatis (Iuran)',
+                    'is_manual' => false, 'jenis_iuran' => $i->jenis,
+                ];
+            });
+
+        $setoran = SetoranRt::where('rt_id', $rtId)->where('status', 'DITERIMA')->get()->map(function($s) {
+            return [
+                'id' => 'setoran-'.$s->id, 'real_id' => $s->id, 'tanggal' => Carbon::parse($s->bulan)->format('Y-m-d'),
+                'keterangan' => 'Setor ke Paguyuban (' . Carbon::parse($s->bulan)->translatedFormat('F Y') . ')',
+                'tipe' => 'KELUAR', 'jumlah' => (float) $s->total_disetor, 'sumber' => 'Otomatis (Setoran)', 'is_manual' => false,
+            ];
+        });
+
+        $allTransactions = $kas->concat($iuran)->concat($setoran);
+
+        // Terapkan Filter Bulan
+        if ($request->filled('bulan')) {
+            $allTransactions = $allTransactions->filter(fn($item) => str_starts_with($item['tanggal'], $request->bulan));
+        }
+        // Terapkan Filter Pencarian
+        if ($request->filled('search')) {
+            $search = strtolower($request->search);
+            $allTransactions = $allTransactions->filter(fn($item) => str_contains(strtolower($item['keterangan']), $search));
+        }
+
+        $allTransactions = $allTransactions->sortByDesc('tanggal')->values();
+
+        $totalMasuk = $allTransactions->where('tipe', 'MASUK')->sum('jumlah');
+        $totalKeluar = $allTransactions->where('tipe', 'KELUAR')->sum('jumlah');
+        $stats = ['total_masuk' => $totalMasuk, 'total_keluar' => $totalKeluar, 'saldo' => $totalMasuk - $totalKeluar];
+
+        $laporan = ['masuk' => ['iuran' => [], 'manual' => 0], 'keluar' => ['setoran' => 0, 'manual' => 0]];
+
+        foreach ($allTransactions as $trx) {
+            if ($trx['tipe'] === 'MASUK') {
+                if ($trx['is_manual']) {
+                    $laporan['masuk']['manual'] += $trx['jumlah'];
+                } else {
+                    $jenis = $trx['jenis_iuran'] ?? 'LAINNYA';
+                    if (!isset($laporan['masuk']['iuran'][$jenis])) $laporan['masuk']['iuran'][$jenis] = ['total' => 0, 'count' => 0];
+                    $laporan['masuk']['iuran'][$jenis]['total'] += $trx['jumlah'];
+                    $laporan['masuk']['iuran'][$jenis]['count']++;
+                }
+            } else {
+                if ($trx['is_manual']) $laporan['keluar']['manual'] += $trx['jumlah'];
+                else $laporan['keluar']['setoran'] += $trx['jumlah'];
+            }
+        }
+
+        $bulan_label = $request->filled('bulan') ? Carbon::parse($request->bulan)->translatedFormat('F Y') : 'Semua Waktu';
+
+        return compact('stats', 'laporan', 'bulan_label');
+    }
+
+    public function kas(Request $request)
+    {
+        $data = $this->getDataKas($request);
+
+        return Inertia::render('Bendahara/Laporan/Kas', [
+            'filters' => $request->only(['search', 'bulan']),
+            'stats' => $data['stats'],
+            'laporan' => $data['laporan'],
+            'bulan_label' => $data['bulan_label'],
+        ]);
+    }
+
+    public function exportKasExcel(Request $request)
+    {
+        $data = $this->getDataKas($request);
+        $filename = 'Laporan_Keuangan_Kas_' . str_replace(' ', '_', $data['bulan_label']) . '.xls';
+
+        // ⭐ PERBAIKAN: Gunakan 'laporan.exports.' karena foldernya ada di dalam laporan
+        $html = view('laporan.exports.laporan-kas-excel', $data)->render();
+
+        return response($html, 200, [
+            'Content-Type' => 'application/vnd.ms-excel',
+            'Content-Disposition' => 'attachment; filename="' . $filename . '"',
+            'Pragma' => 'no-cache',
+            'Cache-Control' => 'must-revalidate, post-check=0, pre-check=0',
+            'Expires' => '0'
+        ]);
+    }
+
+    public function exportKasWord(Request $request)
+    {
+        $data = $this->getDataKas($request);
+        $filename = 'Laporan_Keuangan_Kas_' . str_replace(' ', '_', $data['bulan_label']) . '.doc';
+        
+        // ⭐ PERBAIKAN: Gunakan 'laporan.exports.' karena foldernya ada di dalam laporan
+        $html = view('laporan.exports.laporan-kas-word', $data)->render();
+
+        return response($html, 200, [
+            'Content-Type' => 'application/msword',
+            'Content-Disposition' => 'attachment; filename="' . $filename . '"',
+            'Pragma' => 'no-cache',
+            'Cache-Control' => 'must-revalidate, post-check=0, pre-check=0',
+            'Expires' => '0'
+        ]);
     }
 }

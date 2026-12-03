@@ -81,6 +81,7 @@ class IuranController extends Controller
             'metode' => $i->metode,
             'bukti_bayar_url' => $i->bukti_bayar_url,
             'tgl_bayar' => $i->tgl_bayar?->format('d/m/Y H:i'),
+            'updated_at' => $i->updated_at?->toIso8601String(), // ⭐ Tambahan untuk cadangan di frontend
         ]);
 
         return Inertia::render('Bendahara/Iuran/Index', [
@@ -116,7 +117,7 @@ class IuranController extends Controller
                 'iuran' => $keluarga->iuran->map(fn($i) => [
                     'id' => $i->id, 'judul' => $i->judul, 'bulan' => $i->bulan->translatedFormat('F Y'),
                     'jumlah' => (float) $i->jumlah, 'status' => $i->status, 'metode' => $i->metode,
-                    'tgl_bayar' => $i->tgl_bayar?->format('d/m/Y'),
+                    'tgl_bayar' => $i->tgl_bayar?->format('d/m/Y H:i'),
                 ])
             ]
         ]);
@@ -192,18 +193,21 @@ class IuranController extends Controller
         return back()->with('info', 'Sistem sudah membuat tagihan secara otomatis.'); 
     }
     
-    // ⭐ METHOD YANG MENDUNGKUNG FITUR LAMA & BARU ⭐
     public function storeCash(Request $request)
     {
         $validated = $request->validate([
             'keluarga_id' => 'required|exists:keluarga,id',
             'jumlah' => 'required|numeric',
             'bulan' => 'nullable', // Bisa string (lama) atau array (baru)
-            'metode' => 'nullable|in:CASH,TRANSFER,QRIS'
+            'metode' => 'nullable|in:CASH,TRANSFER,QRIS',
+            'tgl_bayar' => 'nullable|date', // ⭐ Tambahkan validasi tanggal
         ]);
 
         $rtId = Auth::user()->rt_id;
         $metode = $validated['metode'] ?? 'CASH';
+        
+        // ⭐ Gunakan tanggal dari frontend, kalau kosong pakai waktu sekarang
+        $tglBayar = $validated['tgl_bayar'] ?? now(); 
         $count = 0;
 
         // Jika bulan dikirim sebagai array (dari modal multi-bulan)
@@ -215,7 +219,7 @@ class IuranController extends Controller
                     ['rt_id' => $rtId, 'judul' => 'Iuran Sampah', 'jumlah' => $validated['jumlah']]
                 );
                 $iuran->update([
-                    'status' => 'LUNAS', 'metode' => $metode, 'tgl_bayar' => now(),
+                    'status' => 'LUNAS', 'metode' => $metode, 'tgl_bayar' => $tglBayar,
                     'diverifikasi_oleh' => Auth::id(), 'tgl_verifikasi' => now(),
                 ]);
                 $count++;
@@ -228,7 +232,7 @@ class IuranController extends Controller
                 ['rt_id' => $rtId, 'judul' => 'Iuran Sampah', 'jumlah' => $validated['jumlah']]
             );
             $iuran->update([
-                'status' => 'LUNAS', 'metode' => $metode, 'tgl_bayar' => now(),
+                'status' => 'LUNAS', 'metode' => $metode, 'tgl_bayar' => $tglBayar,
                 'diverifikasi_oleh' => Auth::id(), 'tgl_verifikasi' => now(),
             ]);
             $count = 1;
@@ -239,13 +243,17 @@ class IuranController extends Controller
 
     public function verifikasi(Request $request, $id)
     {
+        $request->validate([
+            'tgl_bayar' => 'nullable|date' // ⭐ Tambahkan validasi
+        ]);
+
         $iuran = Iuran::findOrFail($id);
         $action = $request->input('action');
 
         if ($action === 'APPROVE') {
             $iuran->update([
                 'status' => 'LUNAS',
-                'tgl_bayar' => now(),
+                'tgl_bayar' => $request->tgl_bayar ?? now(), // ⭐ Gunakan input dari user
                 'diverifikasi_oleh' => Auth::id(),
                 'tgl_verifikasi' => now(),
             ]);
@@ -270,6 +278,7 @@ class IuranController extends Controller
             'metode' => 'nullable|string',
             'jenis' => 'nullable|string',
             'judul' => 'nullable|string',
+            'tgl_bayar' => 'nullable|date', // ⭐ Tambahkan validasi tanggal
         ]);
 
         $rtId = Auth::user()->rt_id;
@@ -286,7 +295,8 @@ class IuranController extends Controller
             'jumlah' => $validated['jumlah'],
             'status' => $validated['status'],
             'metode' => $validated['metode'] ?: null,
-            'tgl_bayar' => $validated['status'] === 'LUNAS' ? ($iuran->tgl_bayar ?? now()) : null,
+            // ⭐ Gunakan tanggal dari frontend. Jika lunas tapi tanggal kosong, pakai waktu sekarang
+            'tgl_bayar' => $validated['status'] === 'LUNAS' ? ($validated['tgl_bayar'] ?? $iuran->tgl_bayar ?? now()) : null, 
             'diverifikasi_oleh' => $validated['status'] === 'LUNAS' ? Auth::id() : null,
             'tgl_verifikasi' => $validated['status'] === 'LUNAS' ? ($iuran->tgl_verifikasi ?? now()) : null,
         ]);

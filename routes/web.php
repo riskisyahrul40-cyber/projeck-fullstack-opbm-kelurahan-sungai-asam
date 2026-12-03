@@ -195,6 +195,13 @@ Route::middleware(['auth', 'role:admin,bendahara,sekretaris,petugas_cash'])
 
         // ═══ Laporan ═══
         Route::get('/laporan', [BendaharaLaporanController::class, 'index'])->name('laporan.index');
+        
+        // ⭐ RUTE LAPORAN KAS (BARU) ⭐
+        Route::get('/laporan/kas', [BendaharaLaporanController::class, 'kas'])->name('laporan.kas');
+        Route::get('/laporan/kas/export-excel', [BendaharaLaporanController::class, 'exportKasExcel'])->name('laporan.kas.exportExcel');
+        Route::get('/laporan/kas/export-word', [BendaharaLaporanController::class, 'exportKasWord'])->name('laporan.kas.exportWord');
+
+        // Export Laporan Iuran (Lama)
         Route::get('/laporan/export-pdf', [BendaharaLaporanController::class, 'exportPdf'])->name('laporan.exportPdf');
         Route::get('/laporan/export-excel', [BendaharaLaporanController::class, 'exportExcel'])->name('laporan.exportExcel');
 

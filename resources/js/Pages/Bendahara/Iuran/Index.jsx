@@ -33,6 +33,7 @@ export default function IuranIndex({
         metode: '',
         jenis: 'IURAN_SAMPAH',
         judul: 'Iuran Sampah',
+        tgl_bayar: '', // Ditambahkan
     });
     const bayarForm = useForm({
         keluarga_id: '',
@@ -42,6 +43,7 @@ export default function IuranIndex({
         metode: 'CASH',
         jenis: '',
         judul: '',
+        tgl_bayar: '', // Ditambahkan
     });
 
     const multiPayForm = useForm({
@@ -49,9 +51,26 @@ export default function IuranIndex({
         jumlah: '',
         metode: 'CASH',
         bulan: [],
+        tgl_bayar: '', // Ditambahkan
     });
 
     const rupiah = (n) => 'Rp ' + Number(n || 0).toLocaleString('id-ID');
+
+    // Helper untuk format tanggal dari backend
+    const formatTgl = (dateStr) => {
+        if (!dateStr) return '-';
+        if (String(dateStr).includes('/')) return dateStr; // Jika sudah diformat backend
+        try {
+            const d = new Date(dateStr);
+            if (isNaN(d.getTime())) return dateStr;
+            return d.toLocaleString('id-ID', {
+                day: '2-digit', month: '2-digit', year: 'numeric',
+                hour: '2-digit', minute: '2-digit'
+            }).replace(/\./g, ':');
+        } catch (e) {
+            return dateStr;
+        }
+    };
 
     const getImageUrl = (url) => {
         if (!url) return null;
@@ -63,12 +82,7 @@ export default function IuranIndex({
 
     const getKategoriTipe = (kk) => {
         const raw = String(kk?.tipe || kk?.tipe_keluarga || '').toUpperCase().trim();
-        if (
-            raw.includes('USAHA') ||
-            raw.includes('UMKM') ||
-            raw.includes('TOKO') ||
-            raw.includes('WARUNG')
-        ) {
+        if (raw.includes('USAHA') || raw.includes('UMKM') || raw.includes('TOKO') || raw.includes('WARUNG')) {
             return 'USAHA';
         }
         if (raw.includes('KOS')) {
@@ -78,19 +92,11 @@ export default function IuranIndex({
     };
 
     const handleMonthChange = (e) => {
-        router.get(
-            '/bendahara/iuran',
-            { jenis: filter_jenis, bulan: e.target.value },
-            { preserveState: true, replace: true }
-        );
+        router.get('/bendahara/iuran', { jenis: filter_jenis, bulan: e.target.value }, { preserveState: true, replace: true });
     };
 
     const handleFilterChange = (jenis) => {
-        router.get(
-            '/bendahara/iuran',
-            { jenis: jenis, bulan: bulan },
-            { preserveState: true, replace: true }
-        );
+        router.get('/bendahara/iuran', { jenis: jenis, bulan: bulan }, { preserveState: true, replace: true });
     };
 
     const openVerifikasiModal = (tagihan) => {
@@ -120,6 +126,8 @@ export default function IuranIndex({
             metode: data.metode || '',
             jenis: data.jenis || 'IURAN_SAMPAH',
             judul: data.judul || 'Iuran Sampah',
+            // Ambil raw date jika ada, atau set waktu sekarang jika statusnya LUNAS
+            tgl_bayar: data.tgl_bayar_raw || data.tgl_bayar || (data.status === 'LUNAS' ? new Date().toISOString().slice(0, 16) : ''),
         });
     };
 
@@ -138,7 +146,13 @@ export default function IuranIndex({
         if (confirm(`Catat pembayaran CASH ${rupiah(kk.jumlah)} untuk ${kk.nama_kk}?`)) {
             router.post(
                 '/bendahara/iuran/cash',
-                { keluarga_id: kk.id, jumlah: kk.jumlah, bulan: bulan, metode: 'CASH' },
+                { 
+                    keluarga_id: kk.id, 
+                    jumlah: kk.jumlah, 
+                    bulan: bulan, 
+                    metode: 'CASH',
+                    tgl_bayar: new Date().toISOString() // Kirim tanggal hari ini
+                },
                 { preserveScroll: true }
             );
         }
@@ -154,6 +168,7 @@ export default function IuranIndex({
             metode: 'CASH',
             jenis: tagihan.jenis,
             judul: tagihan.judul,
+            tgl_bayar: new Date().toISOString().slice(0, 16), // Set waktu saat ini
         });
     };
 
@@ -176,6 +191,7 @@ export default function IuranIndex({
             jumlah: kk.jumlah,
             metode: 'CASH',
             bulan: [bulan],
+            tgl_bayar: new Date().toISOString(), // Set waktu saat ini
         });
     };
 
@@ -472,7 +488,8 @@ export default function IuranIndex({
                                                         </td>
                                                         <td className="px-6 py-4">{renderStatusBadge(item.status)}</td>
                                                         <td className="px-6 py-4 text-right text-emerald-950/75 font-medium tabular-nums">
-                                                            {item.tgl_bayar || '-'}
+                                                            {/* Perbaikan: Jika tgl_bayar kosong tapi lunas, pakai updated_at */}
+                                                            {item.status === 'LUNAS' ? formatTgl(item.tgl_bayar || item.updated_at) : '-'}
                                                         </td>
                                                         <td className="px-6 py-4 text-center space-x-1.5 whitespace-nowrap">
                                                             {item.status === 'MENUNGGU_VERIFIKASI' && (
@@ -858,6 +875,19 @@ export default function IuranIndex({
                                 <p className="text-xs text-emerald-950/65 mt-1">{selectedBayar.nama_lengkap}</p>
                             </div>
 
+                            {/* INPUT TANGGAL BAYAR */}
+                            <div>
+                                <label className="block text-xs font-bold text-emerald-950/70 uppercase tracking-wider mb-2">
+                                    Tanggal & Waktu Bayar
+                                </label>
+                                <input
+                                    type="datetime-local"
+                                    value={bayarForm.data.tgl_bayar}
+                                    onChange={(e) => bayarForm.setData('tgl_bayar', e.target.value)}
+                                    className="w-full border border-emerald-950/15 rounded-2xl px-4 py-2.5 text-sm font-bold bg-emerald-50/30 focus:bg-white focus:border-emerald-600 outline-none transition-colors cursor-pointer"
+                                />
+                            </div>
+
                             <div>
                                 <label className="block text-xs font-bold text-emerald-950/70 uppercase tracking-wider mb-2">
                                     Pilih Metode Pembayaran
@@ -1072,6 +1102,20 @@ export default function IuranIndex({
                                     <option value="MENUNGGU_VERIFIKASI">Menunggu Verifikasi</option>
                                 </select>
                             </div>
+                            
+                            {/* INPUT TANGGAL BAYAR DI EDIT */}
+                            <div>
+                                <label className="block text-xs font-bold text-emerald-950/70 mb-1.5 uppercase tracking-wider">
+                                    Tanggal & Waktu Bayar
+                                </label>
+                                <input
+                                    type="datetime-local"
+                                    value={editForm.data.tgl_bayar}
+                                    onChange={(e) => editForm.setData('tgl_bayar', e.target.value)}
+                                    className="w-full border border-emerald-950/15 rounded-2xl px-4 py-2.5 text-sm font-bold bg-emerald-50/30 focus:bg-white focus:border-emerald-600 outline-none transition-colors cursor-pointer"
+                                />
+                            </div>
+
                             <div>
                                 <label className="block text-xs font-bold text-emerald-950/70 mb-1.5 uppercase tracking-wider">
                                     Metode Pembayaran
