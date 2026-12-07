@@ -1,3 +1,4 @@
+import Pilihan from '@/Components/Pilihan';
 import AppLayout from '@/Layouts/AppLayout';
 import { Head, Link, useForm, router } from '@inertiajs/react';
 import { useState } from 'react';
@@ -217,34 +218,28 @@ export default function KasIndex({ transaksis, filters = {}, stats = {}, laporan
                         {activeTab === 'arus_kas' && (
                             <>
                                 <div>
-                                    <label className="block text-[11px] font-bold text-emerald-950/65 uppercase tracking-wider mb-1.5">
-                                        Tipe
-                                    </label>
-                                    <select
+                                    <Pilihan
+                                        label="Tipe"
                                         value={tipe}
-                                        onChange={(e) => setTipe(e.target.value)}
-                                        className="w-full px-3.5 py-2.5 border border-emerald-950/15 rounded-2xl focus:border-emerald-600 outline-none bg-emerald-50/30 focus:bg-white transition-colors text-xs md:text-sm font-bold text-emerald-950 cursor-pointer"
+                                        onChange={setTipe}
                                     >
                                         <option value="">Semua Tipe</option>
                                         <option value="MASUK">Uang Masuk</option>
                                         <option value="KELUAR">Uang Keluar</option>
-                                    </select>
+                                    </Pilihan>
                                 </div>
 
                                 <div>
-                                    <label className="block text-[11px] font-bold text-emerald-950/65 uppercase tracking-wider mb-1.5">
-                                        Sumber
-                                    </label>
-                                    <select
+                                    <Pilihan
+                                        label="Sumber"
                                         value={sumber}
-                                        onChange={(e) => setSumber(e.target.value)}
-                                        className="w-full px-3.5 py-2.5 border border-emerald-950/15 rounded-2xl focus:border-emerald-600 outline-none bg-emerald-50/30 focus:bg-white transition-colors text-xs md:text-sm font-bold text-emerald-950 cursor-pointer"
+                                        onChange={setSumber}
                                     >
                                         <option value="">Semua Sumber</option>
                                         <option value="MANUAL">Manual</option>
                                         <option value="IURAN">Otomatis (Iuran)</option>
                                         <option value="SETORAN">Otomatis (Setoran)</option>
-                                    </select>
+                                    </Pilihan>
                                 </div>
                             </>
                         )}
@@ -285,20 +280,20 @@ export default function KasIndex({ transaksis, filters = {}, stats = {}, laporan
                 {activeTab === 'arus_kas' && (
                     <div className="bg-white rounded-3xl shadow-xs border border-emerald-950/10 overflow-hidden">
                         <div className="overflow-x-auto">
-                            <table className="w-full text-sm text-left min-w-[680px]">
-                                <thead className="bg-emerald-50/40 border-b border-emerald-950/10 text-emerald-950/60">
-                                    <tr>
-                                        <th className="px-6 py-3.5 font-bold uppercase text-[11px] tracking-wider">Tanggal</th>
-                                        <th className="px-6 py-3.5 font-bold uppercase text-[11px] tracking-wider">Keterangan</th>
-                                        <th className="px-6 py-3.5 font-bold uppercase text-[11px] tracking-wider">Sumber</th>
-                                        <th className="px-6 py-3.5 font-bold uppercase text-[11px] tracking-wider text-right">Jumlah</th>
-                                        <th className="px-6 py-3.5 font-bold uppercase text-[11px] tracking-wider text-center">Aksi</th>
+                            <table role="table" className="opbm-tabel-kartu w-full text-sm text-left min-w-[680px]">
+                                <thead role="rowgroup" className="bg-emerald-50/40 border-b border-emerald-950/10 text-emerald-950/60">
+                                    <tr role="row">
+                                        <th role="columnheader" className="px-6 py-3.5 font-bold uppercase text-[11px] tracking-wider">Tanggal</th>
+                                        <th role="columnheader" className="px-6 py-3.5 font-bold uppercase text-[11px] tracking-wider">Keterangan</th>
+                                        <th role="columnheader" className="px-6 py-3.5 font-bold uppercase text-[11px] tracking-wider">Sumber</th>
+                                        <th role="columnheader" className="px-6 py-3.5 font-bold uppercase text-[11px] tracking-wider text-right">Jumlah</th>
+                                        <th role="columnheader" className="px-6 py-3.5 font-bold uppercase text-[11px] tracking-wider text-center">Aksi</th>
                                     </tr>
                                 </thead>
-                                <tbody className="divide-y divide-emerald-950/10">
+                                <tbody role="rowgroup" className="divide-y divide-emerald-950/10">
                                     {dataKas.length === 0 ? (
-                                        <tr>
-                                            <td colSpan="5" className="px-6 py-12 text-center text-emerald-950/60 font-medium">
+                                        <tr role="row">
+                                            <td role="cell" colSpan="5" className="px-6 py-12 text-center text-emerald-950/60 font-medium">
                                                 Tidak ada data transaksi yang cocok dengan filter.
                                             </td>
                                         </tr>
@@ -306,26 +301,26 @@ export default function KasIndex({ transaksis, filters = {}, stats = {}, laporan
                                         dataKas.map((k) => {
                                             const isMasuk = k.tipe === 'MASUK';
                                             return (
-                                                <tr key={k.id} className={`transition-colors ${!isMasuk ? 'bg-rose-50/30 hover:bg-rose-50/60' : 'hover:bg-emerald-50/35'}`}>
-                                                    <td className="px-6 py-4 font-medium text-emerald-950/80 whitespace-nowrap tabular-nums">
+                                                <tr role="row" key={k.id} className={`transition-colors ${!isMasuk ? 'bg-rose-50/30 hover:bg-rose-50/60' : 'hover:bg-emerald-50/35'}`}>
+                                                    <td role="cell" data-kolom="Tanggal" className="px-6 py-4 font-medium text-emerald-950/80 whitespace-nowrap tabular-nums">
                                                         {new Date(k.tanggal).toLocaleDateString('id-ID', { day: '2-digit', month: 'short', year: 'numeric' })}
                                                     </td>
-                                                    <td className="px-6 py-4">
+                                                    <td role="cell" data-kolom="Keterangan" className="px-6 py-4">
                                                         <p className="font-bold text-emerald-950">{k.keterangan}</p>
                                                         <span className={`inline-flex items-center gap-1.5 text-[10px] font-bold px-2.5 py-0.5 rounded-full mt-1 border ${isMasuk ? 'bg-emerald-50 text-emerald-700 border-emerald-200' : 'bg-rose-50 text-rose-900 border-rose-200'}`}>
                                                             <span className={`w-1.5 h-1.5 rounded-full ${isMasuk ? 'bg-emerald-600' : 'bg-rose-800'}`} />
                                                             {isMasuk ? 'Uang Masuk' : 'Uang Keluar'}
                                                         </span>
                                                     </td>
-                                                    <td className="px-6 py-4 whitespace-nowrap">
+                                                    <td role="cell" data-kolom="Sumber" className="px-6 py-4 whitespace-nowrap">
                                                         <span className={`px-3 py-1 rounded-full text-[11px] font-bold border ${k.is_manual ? 'bg-emerald-50/50 text-emerald-950 border-emerald-950/15' : 'bg-emerald-50 text-emerald-700 border-emerald-200'}`}>
                                                             {k.sumber}
                                                         </span>
                                                     </td>
-                                                    <td className={`px-6 py-4 text-right font-extrabold font-mono whitespace-nowrap tabular-nums ${isMasuk ? 'text-emerald-700' : 'text-rose-900'}`}>
+                                                    <td role="cell" data-kolom="Jumlah" className={`px-6 py-4 text-right font-extrabold font-mono whitespace-nowrap tabular-nums ${isMasuk ? 'text-emerald-700' : 'text-rose-900'}`}>
                                                         {isMasuk ? '+' : '-'} {formatRupiah(k.jumlah)}
                                                     </td>
-                                                    <td className="px-6 py-4 text-center whitespace-nowrap">
+                                                    <td role="cell" data-kolom="Aksi" className="px-6 py-4 text-center whitespace-nowrap">
                                                         {k.is_manual ? (
                                                             <button type="button" onClick={() => handleDelete(k.real_id)} className="text-rose-900 bg-rose-50 hover:bg-rose-100 border border-rose-200 px-3.5 py-1.5 rounded-full text-xs font-bold transition-colors cursor-pointer">
                                                                 Hapus
@@ -502,7 +497,7 @@ export default function KasIndex({ transaksis, filters = {}, stats = {}, laporan
 
             {/* ═══ MODAL TAMBAH TRANSAKSI MANUAL ═══ */}
             {showModal && (
-                <div className="fixed inset-0 z-50 bg-emerald-950/60 backdrop-blur-xs flex items-center justify-center p-4">
+                <div className="opbm-dialog fixed inset-0 z-50 bg-emerald-950/60 backdrop-blur-xs flex items-center justify-center p-4">
                     <div className="bg-white rounded-3xl shadow-2xl max-w-md w-full overflow-hidden border border-emerald-950/10 text-emerald-950">
                         <div className="bg-emerald-950 px-6 py-5 text-white">
                             <h3 className="font-black text-lg">Catat Transaksi Manual</h3>

@@ -1,13 +1,15 @@
 import { Link, usePage } from '@inertiajs/react';
 import { useState, useEffect } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
+import Notifikasi from '@/Components/Notifikasi';
+import HasilTindakan from '@/Components/HasilTindakan';
+import SidebarLayout from './SidebarLayout';
 
 export default function AppLayout({ children, title }) {
-    const { auth } = usePage().props || {};
+    const { props: { auth }, flash, url: currentUrl } = usePage();
 
     const wilayah = 'Sungai Asam RT 15';
     const rawRole = auth?.user?.role;
-    const currentUrl = usePage().url;
 
     // Normalisasi role
     const isPaguyuban = rawRole === 'paguyuban';
@@ -35,9 +37,7 @@ export default function AppLayout({ children, title }) {
         return nama.split(' ').map((w) => w[0]).slice(0, 2).join('').toUpperCase();
     };
 
-    const avatarColor = isPaguyuban || isBendahara
-        ? 'bg-emerald-950 text-white'
-        : 'bg-emerald-600 text-white';
+    const avatarColor = 'bg-emerald-600 text-white';
 
     const hasFoto = auth?.user?.foto_profil;
     const namaUser = auth?.user?.nama || 'User';
@@ -159,29 +159,6 @@ export default function AppLayout({ children, title }) {
     const getMenuItems = () => {
         const items = [{ href: dashboardLink, label: 'Dashboard', icon: icons.home }];
 
-        if (isPaguyuban) {
-            items.push(
-                { href: '/admin/rt', label: 'Data RT', icon: icons.building },
-                { href: '/admin/setoran', label: 'Setoran Masuk', icon: icons.inbox },
-                { href: '/admin/laporan', label: 'Laporan Global', icon: icons.chart },
-                { href: '/admin/profil', label: 'Profil', icon: icons.user },
-            );
-        }
-
-        if (isBendahara) {
-            items.push(
-                { href: '/bendahara/keluarga', label: 'Data Warga', icon: icons.users },
-                { href: '/bendahara/pengurus', label: 'Pengurus', icon: icons.badge },
-                { href: '/bendahara/iuran', label: 'Iuran', icon: icons.wallet },
-                { href: '/bendahara/kas', label: 'Buku Kas', icon: icons.book },
-                // ⭐ Menu Konfirmasi dihapus dari sini ⭐
-                { href: '/bendahara/setor-paguyuban', label: 'Setor Paguyuban', icon: icons.upload },
-                { href: '/bendahara/laporan', label: 'Laporan', icon: icons.chart },
-                { href: '/bendahara/pengaturan', label: 'Pengaturan', icon: icons.settings },
-                { href: '/bendahara/profil', label: 'Profil', icon: icons.user },
-            );
-        }
-
         if (isWarga) {
             items.push(
                 { href: '/warga/iuran', label: 'Iuran', icon: icons.wallet },
@@ -200,6 +177,7 @@ export default function AppLayout({ children, title }) {
         { href: '/warga/layanan/pengumuman', icon: icons.megaphone, label: 'Pengumuman RT' },
         { href: '/warga/layanan/surat', icon: icons.document, label: 'Syarat Pembuatan Surat' },
         { href: '/warga/layanan/faq', icon: icons.question, label: 'FAQ' },
+        { href: '/warga/pengaduan', icon: icons.inbox, label: 'Pengaduan Warga' },
     ];
 
     useEffect(() => {
@@ -215,6 +193,36 @@ export default function AppLayout({ children, title }) {
 
     const appleEase = [0.16, 1, 0.3, 1];
 
+    const isiHalaman = (
+        <>
+            {auth?.user && <HasilTindakan key={auth.user.id} />}
+            <main className="opbm-content mx-auto w-full min-w-0 max-w-7xl flex-1 px-3 py-5 sm:px-5 sm:py-7 lg:px-8 lg:py-9">
+                {auth?.user && flash?.kataSandiSementara && (
+                    <details className="mb-5 rounded-2xl border border-emerald-200 bg-white p-4 text-emerald-950">
+                        <summary className="cursor-pointer text-sm font-semibold">Tampilkan kata sandi sementara</summary>
+                        <code className="mt-3 block break-all text-sm">{flash.kataSandiSementara}</code>
+                    </details>
+                )}
+                {children}
+            </main>
+        </>
+    );
+
+    if (isPaguyuban || isBendahara) {
+        return (
+            <SidebarLayout
+                user={auth.user}
+                roleLabel={roleLabel}
+                inisial={getInisial(namaUser)}
+                icons={icons}
+                url={currentUrl}
+                title={title}
+            >
+                {isiHalaman}
+            </SidebarLayout>
+        );
+    }
+
     return (
         <div className="min-h-screen bg-emerald-50/40 flex flex-col font-sans antialiased text-emerald-950 selection:bg-emerald-200 selection:text-emerald-950">
 
@@ -224,20 +232,20 @@ export default function AppLayout({ children, title }) {
                     scrolled ? 'shadow-md shadow-emerald-950/5' : ''
                 }`}
             >
-                <div className="max-w-7xl mx-auto px-4 md:px-8 h-[72px] flex items-center justify-between gap-4">
+                <div className="max-w-7xl mx-auto flex h-[72px] items-center justify-between gap-2 px-3 sm:gap-4 sm:px-5 lg:px-8">
 
                     {/* KIRI: BRAND IDENTITAS */}
-                    <Link href={dashboardLink} className="flex items-center gap-3 group flex-shrink-0">
-                        <div className="w-10 h-10 rounded-xl flex items-center justify-center transition-colors duration-300 bg-emerald-600 text-white group-hover:bg-emerald-700">
+                    <Link href={dashboardLink} className="group flex min-w-0 items-center gap-2 sm:gap-3 flex-shrink-0">
+                        <div className="w-10 h-10 shrink-0 rounded-xl flex items-center justify-center transition-colors duration-300 bg-emerald-600 text-white group-hover:bg-emerald-700">
                             <svg className="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="2.3">
                                 <path strokeLinecap="round" strokeLinejoin="round" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15" />
                             </svg>
                         </div>
-                        <div className="flex flex-col">
+                        <div className="flex min-w-0 flex-col">
                             <span className="font-extrabold text-lg tracking-tight text-emerald-950 leading-none">
                                 OPBM
                             </span>
-                            <span className="text-[10px] font-bold uppercase tracking-[0.14em] text-emerald-600 mt-1">
+                            <span className="mt-1 break-words text-[9px] font-bold uppercase tracking-wider text-emerald-600 sm:text-[10px]">
                                 {wilayah}
                             </span>
                         </div>
@@ -247,27 +255,6 @@ export default function AppLayout({ children, title }) {
                     {auth?.user && (
                         <div className="hidden xl:flex items-center gap-1.5">
                             <NavLink href={dashboardLink} currentUrl={currentUrl}>Dashboard</NavLink>
-
-                            {isPaguyuban && (
-                                <>
-                                    <NavLink href="/admin/rt" currentUrl={currentUrl}>Data RT</NavLink>
-                                    <NavLink href="/admin/setoran" currentUrl={currentUrl}>Setoran</NavLink>
-                                    <NavLink href="/admin/laporan" currentUrl={currentUrl}>Laporan</NavLink>
-                                </>
-                            )}
-
-                            {isBendahara && (
-                                <>
-                                    <NavLink href="/bendahara/keluarga" currentUrl={currentUrl}>Data Warga</NavLink>
-                                    <NavLink href="/bendahara/pengurus" currentUrl={currentUrl}>Pengurus</NavLink>
-                                    <NavLink href="/bendahara/iuran" currentUrl={currentUrl}>Iuran</NavLink>
-                                    <NavLink href="/bendahara/kas" currentUrl={currentUrl}>Buku Kas</NavLink>
-                                    {/* ⭐ Menu Konfirmasi dihapus dari sini ⭐ */}
-                                    <NavLink href="/bendahara/setor-paguyuban" currentUrl={currentUrl}>Setor</NavLink>
-                                    <NavLink href="/bendahara/laporan" currentUrl={currentUrl}>Laporan</NavLink>
-                                    <NavLink href="/bendahara/pengaturan" currentUrl={currentUrl}>Pengaturan</NavLink>
-                                </>
-                            )}
 
                             {isWarga && (
                                 <>
@@ -280,13 +267,19 @@ export default function AppLayout({ children, title }) {
                     )}
 
                     {/* KANAN: PROFIL USER & TOMBOL MOBILE */}
-                    <div className="flex items-center gap-2.5 flex-shrink-0">
+                    <div className="flex shrink-0 items-center gap-1.5 sm:gap-2.5">
+                        {isWarga && <Notifikasi />}
                         {auth?.user ? (
                             <div className="relative">
                                 <button
                                     type="button"
-                                    onClick={() => setShowUserMenu(!showUserMenu)}
-                                    className="flex items-center gap-2.5 rounded-full py-1 pl-1.5 pr-2 md:pr-3.5 transition-colors bg-emerald-50/80 hover:bg-emerald-100/80 border border-emerald-950/10 cursor-pointer"
+                                    aria-label="Menu profil"
+                                    aria-expanded={showUserMenu}
+                                    onClick={() => {
+                                        setShowUserMenu(!showUserMenu);
+                                        setShowMobileMenu(false);
+                                    }}
+                                    className="flex min-h-11 min-w-11 items-center justify-center gap-2.5 rounded-full border border-emerald-950/10 bg-emerald-50/80 p-1 transition-colors hover:bg-emerald-100/80 md:pl-1.5 md:pr-3.5"
                                 >
                                     {hasFoto ? (
                                         <img
@@ -329,7 +322,7 @@ export default function AppLayout({ children, title }) {
                                                 animate={{ opacity: 1, y: 0, scale: 1 }}
                                                 exit={{ opacity: 0, y: 6, scale: 0.97 }}
                                                 transition={{ duration: 0.2, ease: appleEase }}
-                                                className="absolute right-0 top-full mt-2.5 w-64 bg-white rounded-2xl shadow-xl shadow-emerald-950/10 border border-emerald-950/10 overflow-hidden z-50"
+                                                className="fixed inset-x-4 top-20 z-50 max-h-[calc(100dvh-6rem)] overflow-y-auto rounded-2xl border border-emerald-950/10 bg-white shadow-xl shadow-emerald-950/10 sm:absolute sm:left-auto sm:right-0 sm:top-full sm:mt-2.5 sm:w-64"
                                             >
                                                 <div className="p-4 bg-emerald-950 text-white">
                                                     <div className="flex items-center gap-3">
@@ -347,16 +340,6 @@ export default function AppLayout({ children, title }) {
                                                 </div>
 
                                                 <div className="p-2 space-y-1 bg-white">
-                                                    {isPaguyuban && (
-                                                        <DropdownLink href="/admin/profil" icon={icons.user} onClick={() => setShowUserMenu(false)}>
-                                                            Profil Admin
-                                                        </DropdownLink>
-                                                    )}
-                                                    {isBendahara && (
-                                                        <DropdownLink href="/bendahara/profil" icon={icons.user} onClick={() => setShowUserMenu(false)}>
-                                                            Profil {roleLabel}
-                                                        </DropdownLink>
-                                                    )}
                                                     {isWarga && (
                                                         <DropdownLink href="/warga/profil" icon={icons.user} onClick={() => setShowUserMenu(false)}>
                                                             Profil Saya
@@ -395,9 +378,14 @@ export default function AppLayout({ children, title }) {
                         {auth?.user && (
                             <button
                                 type="button"
-                                onClick={() => setShowMobileMenu(!showMobileMenu)}
+                                onClick={() => {
+                                    setShowMobileMenu(!showMobileMenu);
+                                    setShowUserMenu(false);
+                                }}
                                 aria-label="Menu Navigasi"
-                                className={`xl:hidden w-10 h-10 rounded-xl flex items-center justify-center transition-colors cursor-pointer ${
+                                aria-expanded={showMobileMenu}
+                                aria-controls={showMobileMenu ? 'opbm-menu-mobile' : undefined}
+                                className={`xl:hidden w-11 h-11 rounded-xl flex items-center justify-center transition-colors cursor-pointer ${
                                     showMobileMenu
                                         ? 'bg-emerald-950 text-white'
                                         : 'bg-emerald-600 text-white hover:bg-emerald-700'
@@ -421,13 +409,14 @@ export default function AppLayout({ children, title }) {
                 <AnimatePresence>
                     {auth?.user && showMobileMenu && (
                         <motion.div
+                            id="opbm-menu-mobile"
                             initial={{ opacity: 0, height: 0 }}
                             animate={{ opacity: 1, height: 'auto' }}
                             exit={{ opacity: 0, height: 0 }}
                             transition={{ duration: 0.25, ease: appleEase }}
                             className="xl:hidden bg-white border-t border-emerald-950/10 overflow-hidden"
                         >
-                            <div className="max-w-7xl mx-auto p-4 sm:p-5 space-y-1.5 max-h-[80vh] overflow-y-auto">
+                            <div className="mx-auto max-h-[calc(100dvh-5rem)] max-w-7xl space-y-1.5 overflow-y-auto overscroll-contain p-4 sm:p-5">
                                 <p className="px-3 pb-2 text-[10px] font-bold text-emerald-600 uppercase tracking-[0.18em]">
                                     Navigasi Utama
                                 </p>
@@ -523,8 +512,7 @@ export default function AppLayout({ children, title }) {
                 </div>
             )}
 
-            {/* ═══ MAIN CONTENT ═══ */}
-            <main className="max-w-7xl w-full mx-auto px-4 md:px-8 py-7 md:py-9 flex-1">{children}</main>
+            {isiHalaman}
 
             {/* ═══ FOOTER (HIJAU GELAP SOLID) ═══ */}
             <footer className="bg-emerald-950 text-white/75 mt-auto border-t border-white/10">

@@ -9,6 +9,10 @@ return new class extends Migration
     public function up(): void
     {
         Schema::table('users', function (Blueprint $table) {
+            $table->dropUnique(['email']);
+        });
+
+        Schema::table('users', function (Blueprint $table) {
             // Hapus kolom default Laravel yang tidak dipakai
             $table->dropColumn(['name', 'email', 'email_verified_at']);
         });
@@ -16,18 +20,18 @@ return new class extends Migration
         Schema::table('users', function (Blueprint $table) {
             // Tambah kolom baru
             $table->foreignUuid('anggota_id')
-                  ->nullable()
-                  ->unique()
-                  ->after('id')
-                  ->constrained('anggota_keluarga')
-                  ->cascadeOnDelete();
+                ->nullable()
+                ->unique()
+                ->after('id')
+                ->constrained('anggota_keluarga')
+                ->cascadeOnDelete();
             $table->string('no_hp', 15)->nullable()->unique()->after('password');
             $table->enum('role', ['warga', 'bendahara', 'admin'])
-                  ->default('warga')
-                  ->after('no_hp');
+                ->default('warga')
+                ->after('no_hp');
             $table->enum('status', ['AKTIF', 'NONAKTIF'])
-                  ->default('AKTIF')
-                  ->after('role');
+                ->default('AKTIF')
+                ->after('role');
             $table->integer('failed_attempts')->default(0)->after('status');
             $table->timestamp('locked_until')->nullable()->after('failed_attempts');
 
@@ -41,7 +45,7 @@ return new class extends Migration
             $table->dropForeign(['anggota_id']);
             $table->dropColumn([
                 'anggota_id', 'no_hp', 'role', 'status',
-                'failed_attempts', 'locked_until'
+                'failed_attempts', 'locked_until',
             ]);
         });
 

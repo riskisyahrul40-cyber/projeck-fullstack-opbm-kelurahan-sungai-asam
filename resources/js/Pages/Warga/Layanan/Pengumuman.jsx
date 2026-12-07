@@ -1,32 +1,9 @@
 import AppLayout from '@/Layouts/AppLayout';
+import TautanUndangan from '@/Components/TautanUndangan';
 import { Head, Link } from '@inertiajs/react';
 import { motion } from 'framer-motion';
 
-export default function Pengumuman() {
-    const pengumuman = [
-        {
-            id: 1,
-            tanggal: '15 Oktober 2026',
-            judul: 'Sosialisasi Pemilahan Sampah Organik & Anorganik',
-            isi: 'Diberitahukan kepada seluruh warga RT 15, akan diadakan sosialisasi terkait cara memilah sampah yang benar pada hari Minggu mendatang di Balai RT. Diharapkan kehadiran seluruh Kepala Keluarga.',
-            tipe: 'Penting',
-        },
-        {
-            id: 2,
-            tanggal: '10 Oktober 2026',
-            judul: 'Perubahan Jadwal Pengangkutan Sampah Anorganik',
-            isi: 'Mulai bulan ini, pengambilan sampah anorganik (plastik, botol, kertas) yang sebelumnya hari Sabtu, dipindahkan menjadi hari Jumat pukul 07.00 - 10.00 WIB. Mohon warga mengikat rapi sampah plastiknya.',
-            tipe: 'Info',
-        },
-        {
-            id: 3,
-            tanggal: '1 Oktober 2026',
-            judul: 'Pembayaran Iuran Sampah Bulan Oktober',
-            isi: 'Tagihan iuran sampah untuk bulan Oktober 2026 sudah terbit di aplikasi. Silakan melakukan pembayaran melalui Bendahara RT atau transfer melalui aplikasi sebelum tanggal 25 Oktober 2026.',
-            tipe: 'Tagihan',
-        },
-    ];
-
+export default function Pengumuman({ pengumuman = [] }) {
     // Konfigurasi Badge 3 Warna (Putih, Hijau Cerah, Hijau Gelap)
     const tipeConfig = (tipe) => ({
         Penting: {
@@ -128,8 +105,9 @@ export default function Pengumuman() {
                     animate="visible"
                     className="space-y-4 md:space-y-5"
                 >
+                    {!pengumuman.length && <p className="rounded-3xl border border-emerald-950/10 bg-white p-5 text-sm">Belum ada pengumuman aktif untuk RT Anda.</p>}
                     {pengumuman.map((item) => {
-                        const tc = tipeConfig(item.tipe);
+                        const tc = tipeConfig(item.is_penting ? 'Penting' : item.label_kategori);
 
                         return (
                             <motion.div
@@ -145,14 +123,14 @@ export default function Pengumuman() {
                                             <svg className="w-3.5 h-3.5 text-emerald-600 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="2">
                                                 <path strokeLinecap="round" strokeLinejoin="round" d="M8 7V3m8 4V3m-9 8h10M5 21h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v12a2 2 0 002 2z" />
                                             </svg>
-                                            <span>{item.tanggal}</span>
+                                            <span>{item.tgl_publish_format}</span>
                                         </div>
 
                                         <span
                                             className={`inline-flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-widest px-3.5 py-1.5 rounded-full border ${tc.badge}`}
                                         >
                                             <span className={`w-1.5 h-1.5 rounded-full ${tc.dot}`} />
-                                            {item.tipe}
+                                            {item.is_penting ? 'Penting' : item.label_kategori}
                                         </span>
                                     </div>
 
@@ -163,9 +141,16 @@ export default function Pengumuman() {
                                             <h3 className="text-lg md:text-xl font-extrabold text-emerald-950 tracking-tight leading-snug">
                                                 {item.judul}
                                             </h3>
-                                            <p className="text-sm md:text-[15px] text-emerald-950/75 leading-relaxed mt-3 font-normal">
+                                            <p className="text-sm md:text-[15px] whitespace-pre-line break-words text-emerald-950/75 leading-relaxed mt-3 font-normal">
                                                 {item.isi}
                                             </p>
+                                            {item.undangan && (
+                                                <div className="mt-4 grid gap-2 rounded-2xl border border-emerald-950/10 bg-emerald-50/70 p-3">
+                                                    <p className="break-all text-sm font-bold">{item.undangan.nama}</p>
+                                                    {item.undangan.tanggal && <p className="text-xs text-emerald-950/75">Kegiatan {item.undangan.tanggal}</p>}
+                                                    <TautanUndangan undangan={item.undangan} />
+                                                </div>
+                                            )}
                                         </div>
                                     </div>
                                 </div>

@@ -343,7 +343,7 @@ export default function AdminRtIndex({ rts = [] }) {
 
             {/* ═══ MODAL HAPUS ═══ */}
             {showDelete && (
-                <div className="fixed inset-0 z-50 bg-emerald-950/60 backdrop-blur-xs flex items-center justify-center p-4">
+                <div className="opbm-dialog fixed inset-0 z-50 bg-emerald-950/60 backdrop-blur-xs flex items-center justify-center p-4">
                     <div className="bg-white rounded-3xl shadow-2xl max-w-sm w-full p-6 border border-emerald-950/10 text-emerald-950">
                         <div className="w-12 h-12 rounded-2xl bg-emerald-950 text-white flex items-center justify-center mx-auto mb-4 font-black text-lg">
                             !

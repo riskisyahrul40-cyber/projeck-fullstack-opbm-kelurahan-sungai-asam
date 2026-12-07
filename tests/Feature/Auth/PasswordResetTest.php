@@ -2,72 +2,73 @@
 
 namespace Tests\Feature\Auth;
 
+use App\Models\Keluarga;
+use App\Models\Rt;
 use App\Models\User;
-use Illuminate\Auth\Notifications\ResetPassword;
 use Illuminate\Foundation\Testing\RefreshDatabase;
-use Illuminate\Support\Facades\Notification;
+use Illuminate\Support\Facades\Hash;
+use Inertia\Testing\AssertableInertia;
 use Tests\TestCase;
 
 class PasswordResetTest extends TestCase
 {
     use RefreshDatabase;
 
-    public function test_reset_password_link_screen_can_be_rendered(): void
+    public function test_guests_can_view_account_recovery_instructions(): void
     {
-        $response = $this->get('/forgot-password');
-
-        $response->assertStatus(200);
+        $this->get('/forgot-password')
+            ->assertOk()
+            ->assertInertia(fn (AssertableInertia $page) => $page->component('Auth/ForgotPassword'));
     }
 
-    public function test_reset_password_link_can_be_requested(): void
+    public function test_guests_cannot_change_an_account_password(): void
     {
-        Notification::fake();
-
         $user = User::factory()->create();
+        $originalPassword = $user->password;
 
-        $this->post('/forgot-password', ['email' => $user->email]);
+        $this->post('/forgot-password', ['identifier' => $user->email])
+            ->assertMethodNotAllowed();
 
-        Notification::assertSentTo($user, ResetPassword::class);
+        $this->assertSame($originalPassword, $user->fresh()->password);
     }
 
-    public function test_reset_password_screen_can_be_rendered(): void
+    public function test_bendahara_can_reset_a_family_members_password_in_their_rt(): void
     {
-        Notification::fake();
+        $rt = Rt::create(['kode_rt' => '001', 'nama_rt' => 'RT 001']);
+        $keluarga = Keluarga::create(['rt_id' => $rt->id, 'nik_kk' => '1234567890123456', 'nama_kk' => 'Keluarga Uji']);
+        $anggota = $keluarga->anggota()->create(['nik' => '1234567890123457', 'nama' => 'Anggota Uji', 'hubungan' => 'ANAK']);
+        $user = User::factory()->create([
+            'anggota_id' => $anggota->id,
+            'failed_attempts' => 5,
+            'locked_until' => now()->addMinutes(10),
+        ]);
+        $bendahara = User::factory()->create(['role' => 'bendahara', 'rt_id' => $rt->id]);
 
-        $user = User::factory()->create();
+        $this->actingAs($bendahara)
+            ->post(route('bendahara.keluarga.resetPassword', $keluarga), ['anggota_id' => $anggota->id])
+            ->assertRedirect()
+            ->assertSessionHas('success', 'Kata sandi Anggota Uji berhasil direset.')
+            ->assertSessionHas('password_sementara');
 
-        $this->post('/forgot-password', ['email' => $user->email]);
+        $this->get('/bendahara/profil')->assertInertia(fn (AssertableInertia $page) => $page
+            ->hasFlash('hasilTindakan.pesan', 'Kata sandi Anggota Uji berhasil direset.')
+            ->hasFlash('kataSandiSementara'));
 
-        Notification::assertSentTo($user, ResetPassword::class, function ($notification) {
-            $response = $this->get('/reset-password/'.$notification->token);
-
-            $response->assertStatus(200);
-
-            return true;
-        });
+        $user->refresh();
+        $this->assertFalse(Hash::check('password', $user->password));
+        $this->assertSame(0, $user->failed_attempts);
+        $this->assertNull($user->locked_until);
     }
 
-    public function test_password_can_be_reset_with_valid_token(): void
+    public function test_bendahara_cannot_reset_an_account_in_another_rt(): void
     {
-        Notification::fake();
+        $rt = Rt::create(['kode_rt' => '001', 'nama_rt' => 'RT 001']);
+        $otherRt = Rt::create(['kode_rt' => '002', 'nama_rt' => 'RT 002']);
+        $keluarga = Keluarga::create(['rt_id' => $otherRt->id, 'nik_kk' => '1234567890123456', 'nama_kk' => 'Keluarga Uji']);
+        $bendahara = User::factory()->create(['role' => 'bendahara', 'rt_id' => $rt->id]);
 
-        $user = User::factory()->create();
-
-        $this->post('/forgot-password', ['email' => $user->email]);
-
-        Notification::assertSentTo($user, ResetPassword::class, function ($notification) use ($user) {
-            $response = $this->post('/reset-password', [
-                'token' => $notification->token,
-                'email' => $user->email,
-                'password' => 'password',
-                'password_confirmation' => 'password',
-            ]);
-
-            $response
-                ->assertSessionHasNoErrors()
-                ->assertRedirect(route('login'));
-
-            return true;
-        });
+        $this->actingAs($bendahara)
+            ->post(route('bendahara.keluarga.resetPassword', $keluarga))
+            ->assertForbidden();
     }
 }

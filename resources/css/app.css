@@ -2,6 +2,82 @@
 @tailwind components;
 @tailwind utilities;
 
+.opbm-content :where(input, select, textarea) {
+    min-width: 0;
+    max-width: 100%;
+}
+
+.opbm-dialog > :first-child {
+    max-height: calc(100vh - 2rem);
+    max-height: calc(100dvh - 2rem);
+    overflow-y: auto;
+    overscroll-behavior-y: contain;
+}
+
+@media (max-width: 1023px) {
+    table.opbm-tabel-kartu {
+        display: block;
+        min-width: 0;
+    }
+
+    .opbm-tabel-kartu thead {
+        position: absolute;
+        width: 1px;
+        height: 1px;
+        overflow: hidden;
+        clip-path: inset(50%);
+        white-space: nowrap;
+    }
+
+    .opbm-tabel-kartu tbody {
+        display: block;
+    }
+
+    .opbm-tabel-kartu tbody tr {
+        display: grid;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        gap: 0.75rem;
+        padding: 1rem;
+    }
+
+    .opbm-tabel-kartu tbody td {
+        display: block;
+        min-width: 0;
+        padding: 0;
+        text-align: start;
+        white-space: normal;
+        overflow-wrap: anywhere;
+    }
+
+    .opbm-tabel-kartu tbody td[data-kolom]::before {
+        content: attr(data-kolom);
+        display: block;
+        margin-bottom: 0.25rem;
+        color: rgb(2 44 34 / 75%);
+        font-size: 0.75rem;
+        font-weight: 600;
+    }
+
+    .opbm-tabel-kartu tbody td:first-child,
+    .opbm-tabel-kartu tbody td:is([data-kolom="Aksi"], [data-kolom="Kuitansi"], [colspan]) {
+        grid-column: 1 / -1;
+    }
+
+    .opbm-tabel-kartu tbody td[colspan] {
+        padding: 1rem;
+        text-align: center;
+    }
+
+    .opbm-tabel-kartu tbody td[data-kolom="Aksi"] > div {
+        flex-wrap: wrap;
+        justify-content: flex-start;
+    }
+
+    .opbm-tabel-kartu tbody td :is(a, button) {
+        min-height: 2.25rem;
+    }
+}
+
 /* ═══ Custom Animations untuk Landing ═══ */
 @keyframes blob {
     0%, 100% { transform: translate(0, 0) scale(1); }

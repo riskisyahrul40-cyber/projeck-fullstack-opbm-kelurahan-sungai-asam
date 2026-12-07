@@ -1,9 +1,9 @@
+import Pilihan from '@/Components/Pilihan';
 import AppLayout from '@/Layouts/AppLayout';
-import { Head, Link, useForm, usePage, router } from '@inertiajs/react';
+import { Head, Link, useForm, router } from '@inertiajs/react';
 import { useState } from 'react';
 
-export default function KeluargaShow({ keluarga }) {
-    const { flash } = usePage().props;
+export default function KeluargaShow({ keluarga, canResetPassword, anggotaDenganAkun }) {
     const [showModalAnggota, setShowModalAnggota] = useState(false);
     const [showDeleteAnggota, setShowDeleteAnggota] = useState(null);
 
@@ -66,18 +66,6 @@ export default function KeluargaShow({ keluarga }) {
             <div className="space-y-6 max-w-5xl mx-auto pb-12 text-emerald-950 font-sans antialiased">
 
                 {/* Flash Messages */}
-                {flash?.success && (
-                    <div className="bg-emerald-50 border border-emerald-200 p-4 rounded-2xl text-emerald-950 font-bold text-sm flex items-center gap-3 shadow-xs">
-                        <span className="w-2.5 h-2.5 rounded-full bg-emerald-600 shrink-0" />
-                        <span>{flash.success}</span>
-                    </div>
-                )}
-                {flash?.error && (
-                    <div className="bg-rose-50 border border-rose-200 p-4 rounded-2xl text-rose-900 font-bold text-sm flex items-center gap-3 shadow-xs">
-                        <span className="w-2.5 h-2.5 rounded-full bg-rose-800 shrink-0" />
-                        <span>{flash.error}</span>
-                    </div>
-                )}
 
                 {/* Back Button */}
                 <Link
@@ -245,6 +233,19 @@ export default function KeluargaShow({ keluarga }) {
                                             </div>
                                         </div>
 
+                                        {canResetPassword && anggotaDenganAkun.includes(a.id) && (
+                                            <button
+                                                type="button"
+                                                onClick={() => {
+                                                    if (window.confirm(`Identitas ${a.nama} sudah diperiksa. Atur ulang kata sandinya?`)) {
+                                                        router.post(`/bendahara/keluarga/${keluarga.id}/reset-password`, { anggota_id: a.id }, { preserveScroll: true });
+                                                    }
+                                                }}
+                                                className="rounded-full border border-emerald-200 bg-emerald-50 px-4 py-2 text-xs font-bold text-emerald-900 hover:bg-emerald-100"
+                                            >
+                                                Reset Kata Sandi
+                                            </button>
+                                        )}
                                         {!isKepala && (
                                             <button
                                                 type="button"
@@ -264,7 +265,7 @@ export default function KeluargaShow({ keluarga }) {
 
             {/* ═══ MODAL TAMBAH ANGGOTA ═══ */}
             {showModalAnggota && (
-                <div className="fixed inset-0 bg-emerald-950/60 backdrop-blur-xs flex items-center justify-center p-4 z-50">
+                <div className="opbm-dialog fixed inset-0 bg-emerald-950/60 backdrop-blur-xs flex items-center justify-center p-4 z-50">
                     <div className="bg-white rounded-3xl shadow-2xl max-w-md w-full overflow-hidden border border-emerald-950/10 text-emerald-950">
                         <div className="bg-emerald-950 px-6 py-5 text-white">
                             <h3 className="font-black text-lg">Tambah Anggota Keluarga</h3>
@@ -307,13 +308,10 @@ export default function KeluargaShow({ keluarga }) {
                                 )}
                             </div>
                             <div>
-                                <label className="block text-xs font-bold text-emerald-950/70 uppercase tracking-wider mb-1.5">
-                                    Hubungan Keluarga *
-                                </label>
-                                <select
+                                <Pilihan
+                                    label="Hubungan Keluarga *"
                                     value={data.hubungan}
-                                    onChange={(e) => setData('hubungan', e.target.value)}
-                                    className="w-full border border-emerald-950/15 rounded-2xl p-3 text-sm font-bold bg-emerald-50/30 focus:bg-white focus:border-emerald-600 outline-none cursor-pointer"
+                                    onChange={(nilai) => setData('hubungan', nilai)}
                                     required
                                 >
                                     <option value="ISTRI">Istri</option>
@@ -321,7 +319,7 @@ export default function KeluargaShow({ keluarga }) {
                                     <option value="ANAK">Anak</option>
                                     <option value="ORANG_TUA">Orang Tua</option>
                                     <option value="LAINNYA">Lainnya</option>
-                                </select>
+                                </Pilihan>
                             </div>
                             <div>
                                 <label className="block text-xs font-bold text-emerald-950/70 uppercase tracking-wider mb-1.5">
@@ -360,7 +358,7 @@ export default function KeluargaShow({ keluarga }) {
 
             {/* ═══ MODAL HAPUS ANGGOTA ═══ */}
             {showDeleteAnggota && (
-                <div className="fixed inset-0 bg-emerald-950/60 backdrop-blur-xs flex items-center justify-center p-4 z-50">
+                <div className="opbm-dialog fixed inset-0 bg-emerald-950/60 backdrop-blur-xs flex items-center justify-center p-4 z-50">
                     <div className="bg-white rounded-3xl shadow-2xl max-w-sm w-full p-6 text-center border border-emerald-950/10 text-emerald-950">
                         <div className="w-12 h-12 rounded-2xl bg-rose-900 text-white flex items-center justify-center mx-auto mb-4 font-black text-lg">
                             !

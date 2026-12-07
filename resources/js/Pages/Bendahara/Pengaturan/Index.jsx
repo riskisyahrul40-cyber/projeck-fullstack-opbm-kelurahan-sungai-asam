@@ -1,5 +1,5 @@
 import AppLayout from '@/Layouts/AppLayout';
-import { Head, useForm, usePage } from '@inertiajs/react';
+import { Head, useForm } from '@inertiajs/react';
 import { useState } from 'react';
 
 export default function PengaturanIndex({
@@ -7,7 +7,6 @@ export default function PengaturanIndex({
     statistik = {},
     riwayat = [],
 }) {
-    const { flash } = usePage().props;
     const [activeTab, setActiveTab] = useState('iuran');
 
     const safePengaturan = pengaturan || {};
@@ -53,12 +52,6 @@ export default function PengaturanIndex({
             <Head title="Pengaturan RT" />
             <div className="space-y-6 max-w-5xl mx-auto pb-12 text-emerald-950 font-sans antialiased">
 
-                {flash?.success && (
-                    <div className="bg-emerald-50 border border-emerald-200 p-4 rounded-2xl text-emerald-950 font-bold text-sm flex items-center gap-3 shadow-xs">
-                        <span className="w-2.5 h-2.5 rounded-full bg-emerald-600 shrink-0" />
-                        <span>{flash.success}</span>
-                    </div>
-                )}
 
                 {/* ═══ HERO HEADER ═══ */}
                 <div className="relative overflow-hidden rounded-[2rem] bg-emerald-950 text-white p-6 md:p-8 border border-white/10 shadow-xl shadow-emerald-950/15">

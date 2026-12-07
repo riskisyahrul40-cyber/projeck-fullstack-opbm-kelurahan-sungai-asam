@@ -3,14 +3,14 @@
 namespace App\Http\Controllers\Bendahara;
 
 use App\Http\Controllers\Controller;
-use App\Models\Kas;
 use App\Models\Iuran;
+use App\Models\Kas;
 use App\Models\SetoranRt;
+use Carbon\Carbon;
 use Illuminate\Http\Request;
+use Illuminate\Pagination\LengthAwarePaginator;
 use Illuminate\Support\Facades\Auth;
 use Inertia\Inertia;
-use Carbon\Carbon;
-use Illuminate\Pagination\LengthAwarePaginator;
 
 class KasController extends Controller
 {
@@ -19,7 +19,7 @@ class KasController extends Controller
         $rtId = Auth::user()->rt_id;
 
         // 1. Ambil Data Kas Manual
-        $kas = Kas::where('rt_id', $rtId)->get()->map(function($k) {
+        $kas = Kas::where('rt_id', $rtId)->get()->map(function ($k) {
             return [
                 'id' => 'kas-'.$k->id,
                 'real_id' => $k->id,
@@ -33,14 +33,14 @@ class KasController extends Controller
         });
 
         // 2. Ambil Data Iuran (Otomatis Masuk)
-        $iuran = Iuran::with('keluarga')->whereHas('keluarga', fn($q) => $q->where('rt_id', $rtId))
+        $iuran = Iuran::with('keluarga')->whereHas('keluarga', fn ($q) => $q->where('rt_id', $rtId))
             ->where('status', 'LUNAS')
-            ->get()->map(function($i) {
+            ->get()->map(function ($i) {
                 return [
                     'id' => 'iuran-'.$i->id,
                     'real_id' => $i->id,
                     'tanggal' => Carbon::parse($i->bulan)->format('Y-m-d'),
-                    'keterangan' => 'Iuran ' . str_replace('_', ' ', $i->jenis) . ' - ' . ($i->keluarga->nama_kk ?? 'Warga'),
+                    'keterangan' => 'Iuran '.str_replace('_', ' ', $i->jenis).' - '.($i->keluarga->nama_kk ?? 'Warga'),
                     'tipe' => 'MASUK',
                     'jumlah' => (float) $i->jumlah,
                     'sumber' => 'Otomatis (Iuran)',
@@ -52,14 +52,14 @@ class KasController extends Controller
         // 3. Ambil Data Setoran Paguyuban (Otomatis Keluar)
         $setoran = SetoranRt::where('rt_id', $rtId)
             ->where('status', 'DITERIMA')
-            ->get()->map(function($s) {
+            ->get()->map(function ($s) {
                 return [
                     'id' => 'setoran-'.$s->id,
                     'real_id' => $s->id,
                     'tanggal' => Carbon::parse($s->bulan)->format('Y-m-d'),
-                    'keterangan' => 'Setor ke Paguyuban (' . Carbon::parse($s->bulan)->translatedFormat('F Y') . ')',
+                    'keterangan' => 'Setor ke Paguyuban ('.Carbon::parse($s->bulan)->translatedFormat('F Y').')',
                     'tipe' => 'KELUAR',
-                    'jumlah' => (float) $s->total_disetor,
+                    'jumlah' => $s->nominalDiterima(),
                     'sumber' => 'Otomatis (Setoran)',
                     'is_manual' => false,
                 ];
@@ -69,10 +69,10 @@ class KasController extends Controller
         $allTransactions = $kas->concat($iuran)->concat($setoran);
 
         // ═══ TERAPKAN FILTER ═══
-        
+
         // Filter Bulan (format YYYY-MM)
         if ($request->filled('bulan')) {
-            $allTransactions = $allTransactions->filter(function($item) use ($request) {
+            $allTransactions = $allTransactions->filter(function ($item) use ($request) {
                 return str_starts_with($item['tanggal'], $request->bulan);
             });
         }
@@ -108,7 +108,7 @@ class KasController extends Controller
         // ═══ HITUNG STATISTIK (Berdasarkan Filter) ═══
         $totalMasuk = $allTransactions->where('tipe', 'MASUK')->sum('jumlah');
         $totalKeluar = $allTransactions->where('tipe', 'KELUAR')->sum('jumlah');
-        
+
         $stats = [
             'total_masuk' => $totalMasuk,
             'total_keluar' => $totalKeluar,
@@ -124,7 +124,7 @@ class KasController extends Controller
             'keluar' => [
                 'setoran' => 0,
                 'manual' => 0,
-            ]
+            ],
         ];
 
         foreach ($allTransactions as $trx) {
@@ -133,7 +133,7 @@ class KasController extends Controller
                     $laporan['masuk']['manual'] += $trx['jumlah'];
                 } else {
                     $jenis = $trx['jenis_iuran'] ?? 'LAINNYA';
-                    if (!isset($laporan['masuk']['iuran'][$jenis])) {
+                    if (! isset($laporan['masuk']['iuran'][$jenis])) {
                         $laporan['masuk']['iuran'][$jenis] = ['total' => 0, 'count' => 0];
                     }
                     $laporan['masuk']['iuran'][$jenis]['total'] += $trx['jumlah'];
@@ -163,7 +163,7 @@ class KasController extends Controller
             'transaksis' => $paginated,
             'filters' => $request->only(['search', 'bulan', 'tipe', 'sumber']),
             'stats' => $stats,
-            'laporan' => $laporan // ⭐ Kirim data laporan ke frontend
+            'laporan' => $laporan, // ⭐ Kirim data laporan ke frontend
         ]);
     }
 
@@ -191,9 +191,12 @@ class KasController extends Controller
 
     public function destroy(Kas $kas)
     {
-        if ($kas->rt_id !== Auth::user()->rt_id) abort(403);
-        
+        if ($kas->rt_id !== Auth::user()->rt_id) {
+            abort(403);
+        }
+
         $kas->delete();
+
         return back()->with('success', 'Transaksi manual berhasil dihapus.');
     }
 }

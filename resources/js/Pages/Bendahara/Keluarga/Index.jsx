@@ -1,9 +1,11 @@
+import Pilihan from '@/Components/Pilihan';
 import AppLayout from '@/Layouts/AppLayout';
 import { Head, Link, router, usePage } from '@inertiajs/react';
 import { useState } from 'react';
 
 export default function KeluargaIndex({ keluargas, filters = {}, stats = {} }) {
-    const { flash } = usePage().props;
+    const { auth, flash } = usePage().props;
+    const canResetPassword = ['admin', 'bendahara'].includes(auth.user.role);
     const [search, setSearch] = useState(filters?.search || '');
     const [tipe, setTipe] = useState(filters?.tipe || '');
     const [showDelete, setShowDelete] = useState(null);
@@ -40,7 +42,7 @@ export default function KeluargaIndex({ keluargas, filters = {}, stats = {} }) {
     };
 
     const handleResetPassword = (k) => {
-        if (confirm(`Apakah Anda yakin ingin mereset password akun untuk ${k.nama_kk}?`)) {
+        if (confirm(`Identitas kepala keluarga ${k.nama_kk} sudah diperiksa. Atur ulang kata sandinya?`)) {
             router.post(`/bendahara/keluarga/${k.id}/reset-password`, {}, { preserveScroll: true });
         }
     };
@@ -79,18 +81,6 @@ export default function KeluargaIndex({ keluargas, filters = {}, stats = {} }) {
             <div className="space-y-6 max-w-7xl mx-auto pb-12 text-emerald-950 font-sans antialiased">
 
                 {/* ═══ FLASH MESSAGES ═══ */}
-                {flash?.success && (
-                    <div className="bg-emerald-50 border border-emerald-200 p-4 rounded-2xl flex items-center gap-3 shadow-xs">
-                        <span className="w-2.5 h-2.5 rounded-full bg-emerald-600 shrink-0" />
-                        <p className="text-emerald-950 font-bold text-sm">{flash.success}</p>
-                    </div>
-                )}
-                {flash?.error && (
-                    <div className="bg-rose-50 border border-rose-200 p-4 rounded-2xl flex items-center gap-3 shadow-xs">
-                        <span className="w-2.5 h-2.5 rounded-full bg-rose-800 shrink-0" />
-                        <p className="text-rose-900 font-bold text-sm">{flash.error}</p>
-                    </div>
-                )}
                 {usePage().props.errors?.error && (
                     <div className="bg-rose-50 border border-rose-200 p-4 rounded-2xl flex items-center gap-3 shadow-xs">
                         <span className="w-2.5 h-2.5 rounded-full bg-rose-800 shrink-0" />
@@ -222,16 +212,17 @@ export default function KeluargaIndex({ keluargas, filters = {}, stats = {} }) {
                             />
                         </div>
 
-                        <select
+                        <Pilihan
+                            label="Tipe warga"
                             value={tipe}
-                            onChange={(e) => handleSelectTipe(e.target.value)}
-                            className="px-4 py-3 border border-emerald-950/15 rounded-2xl focus:border-emerald-600 outline-none bg-emerald-50/30 focus:bg-white font-bold text-emerald-950 text-sm cursor-pointer"
+                            onChange={handleSelectTipe}
+                            labelTersembunyi
                         >
                             <option value="">Semua Tipe</option>
                             <option value="BIASA">KK Biasa</option>
                             <option value="RUMAH_KOS">Rumah Kos</option>
                             <option value="PELAKU_USAHA">Pelaku Usaha</option>
-                        </select>
+                        </Pilihan>
 
                         <div className="flex gap-2">
                             <button
@@ -317,7 +308,7 @@ export default function KeluargaIndex({ keluargas, filters = {}, stats = {} }) {
                                                 {k.alamat}
                                             </td>
                                             <td className="px-6 py-4 text-center">
-                                                <span className="bg-emerald-50 text-emerald-950 px-3 py-1 rounded-full text-[11px] font-bold border border-emerald-950/10">
+                                                <span className="inline-flex whitespace-nowrap rounded-full border border-emerald-950/10 bg-emerald-50 px-3 py-1 text-[11px] font-bold text-emerald-950">
                                                     {k.jumlah_anggota || 0} orang
                                                 </span>
                                             </td>
@@ -335,13 +326,13 @@ export default function KeluargaIndex({ keluargas, filters = {}, stats = {} }) {
                                                     >
                                                         Edit
                                                     </Link>
-                                                    <button
+                                                    {canResetPassword && <button
                                                         type="button"
                                                         onClick={() => handleResetPassword(k)}
                                                         className="bg-white text-emerald-950 hover:bg-emerald-50 border border-emerald-950/15 px-3 py-1.5 rounded-full font-bold text-xs transition-colors cursor-pointer"
                                                     >
                                                         Reset PW
-                                                    </button>
+                                                    </button>}
                                                     <button
                                                         type="button"
                                                         onClick={() => setShowDelete(k)}
@@ -402,13 +393,13 @@ export default function KeluargaIndex({ keluargas, filters = {}, stats = {} }) {
                                         >
                                             Edit
                                         </Link>
-                                        <button
+                                        {canResetPassword && <button
                                             type="button"
                                             onClick={() => handleResetPassword(k)}
                                             className="w-full bg-white text-emerald-950 border border-emerald-950/15 py-2 rounded-full font-bold text-xs cursor-pointer"
                                         >
                                             Reset PW
-                                        </button>
+                                        </button>}
                                         <button
                                             type="button"
                                             onClick={() => setShowDelete(k)}
@@ -452,7 +443,7 @@ export default function KeluargaIndex({ keluargas, filters = {}, stats = {} }) {
 
             {/* ═══ MODAL DELETE ═══ */}
             {showDelete && (
-                <div className="fixed inset-0 z-50 bg-emerald-950/60 backdrop-blur-xs flex items-center justify-center p-4">
+                <div className="opbm-dialog fixed inset-0 z-50 bg-emerald-950/60 backdrop-blur-xs flex items-center justify-center p-4">
                     <div className="bg-white rounded-3xl shadow-2xl max-w-sm w-full p-6 md:p-7 text-center border border-emerald-950/10 text-emerald-950">
                         <div className="w-12 h-12 rounded-2xl bg-emerald-950 text-white flex items-center justify-center mx-auto mb-4 font-black text-lg">
                             !

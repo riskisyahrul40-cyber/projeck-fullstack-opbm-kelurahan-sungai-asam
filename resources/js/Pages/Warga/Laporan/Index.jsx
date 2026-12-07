@@ -1,9 +1,24 @@
 import AppLayout from '@/Layouts/AppLayout';
-import { Head } from '@inertiajs/react';
+import Pilihan from '@/Components/Pilihan';
+import { Head, Link, useForm } from '@inertiajs/react';
 import { motion } from 'framer-motion';
 
-export default function WargaLaporanIndex({ keluarga, iuran_kk = [], setoran_kk = [], statistik = {} }) {
+const filterAwal = { bulan: '', jenis: 'ALL', status: 'ALL' };
+
+export default function WargaLaporanIndex({
+    keluarga, iuran_kk = [], setoran_kk = [], statistik = {}, filters = filterAwal,
+    opsi_jenis = {}, opsi_status = {}, label_filter = {},
+}) {
+    const form = useForm(filters);
+    const parameter = new URLSearchParams(Object.entries(filters).filter(([key, value]) => value && value !== filterAwal[key]));
+    const filterAktif = parameter.size > 0;
+    const query = filterAktif ? '?' + parameter.toString() : '';
     const rupiah = (n) => 'Rp ' + Number(n || 0).toLocaleString('id-ID');
+
+    function terapkanFilter(event) {
+        event.preventDefault();
+        form.get('/warga/laporan', { preserveScroll: true, preserveState: 'errors' });
+    }
 
     // Kurva animasi cubic-bezier khas Apple
     const appleEase = [0.16, 1, 0.3, 1];
@@ -141,15 +156,10 @@ export default function WargaLaporanIndex({ keluarga, iuran_kk = [], setoran_kk 
                                     Laporan Pribadi Warga
                                 </span>
 
-                                {hasTunggakan ? (
+                                {!filterAktif && hasTunggakan && (
                                     <span className="inline-flex items-center gap-1.5 bg-red-600 text-white px-3.5 py-1.5 rounded-full text-xs font-bold uppercase tracking-wider">
                                         <span className="w-2 h-2 rounded-full bg-white" />
                                         Ada Tagihan Belum Bayar
-                                    </span>
-                                ) : (
-                                    <span className="inline-flex items-center gap-1.5 bg-emerald-600 text-white px-3.5 py-1.5 rounded-full text-xs font-bold uppercase tracking-wider">
-                                        <span className="w-2 h-2 rounded-full bg-white" />
-                                        Semua Iuran Lunas
                                     </span>
                                 )}
                             </div>
@@ -171,7 +181,7 @@ export default function WargaLaporanIndex({ keluarga, iuran_kk = [], setoran_kk 
                         {/* TOMBOL EXPORT */}
                         <div className="flex flex-wrap items-center gap-2.5 shrink-0">
                             <a
-                                href="/warga/laporan/export-pdf"
+                                href={'/warga/laporan/export-pdf' + query}
                                 target="_blank"
                                 rel="noreferrer"
                                 className="bg-white/10 hover:bg-white/20 border border-white/20 text-white px-5 py-2.5 rounded-full text-xs font-bold uppercase tracking-wider backdrop-blur-xl transition-all duration-300"
@@ -179,13 +189,13 @@ export default function WargaLaporanIndex({ keluarga, iuran_kk = [], setoran_kk 
                                 Export PDF
                             </a>
                             <a
-                                href="/warga/laporan/export-excel"
+                                href={'/warga/laporan/export-excel' + query}
                                 className="bg-white/10 hover:bg-white/20 border border-white/20 text-white px-5 py-2.5 rounded-full text-xs font-bold uppercase tracking-wider backdrop-blur-xl transition-all duration-300"
                             >
                                 Export Excel
                             </a>
                             <a
-                                href="/warga/laporan/cetak"
+                                href={'/warga/laporan/cetak' + query}
                                 target="_blank"
                                 rel="noreferrer"
                                 className="bg-white text-emerald-950 hover:bg-emerald-50 px-6 py-2.5 rounded-full text-xs font-bold uppercase tracking-wider shadow-lg shadow-emerald-950/20 transition-all duration-300"
@@ -195,6 +205,47 @@ export default function WargaLaporanIndex({ keluarga, iuran_kk = [], setoran_kk 
                         </div>
                     </div>
                 </motion.div>
+
+                <section aria-labelledby="filter-laporan" className="grid gap-4 rounded-3xl border border-emerald-950/10 bg-white p-4 sm:p-6">
+                    <div>
+                        <h2 id="filter-laporan" className="text-lg font-extrabold">Filter Laporan</h2>
+                        <p className="mt-1 text-xs text-emerald-950/75">Kosongkan bulan untuk melihat semua periode. Jenis dan status berlaku untuk riwayat iuran.</p>
+                    </div>
+                    <form onSubmit={terapkanFilter} className="grid min-w-0 items-end gap-3 sm:grid-cols-2 lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_minmax(0,1fr)_auto]">
+                        <label className="grid min-w-0 gap-1.5 text-xs font-bold text-emerald-950/80">
+                            Bulan
+                            <input
+                                type="month"
+                                value={form.data.bulan}
+                                onChange={(event) => form.setData('bulan', event.target.value)}
+                                className="h-11 w-full min-w-0 rounded-xl border border-emerald-950/20 bg-white px-3 text-sm font-semibold text-emerald-950 focus:border-emerald-700 focus:outline focus:outline-2 focus:outline-emerald-700/20"
+                            />
+                        </label>
+                        <Pilihan label="Jenis iuran" value={form.data.jenis} onChange={(nilai) => form.setData('jenis', nilai)}>
+                            {Object.entries(opsi_jenis).map(([nilai, label]) => <option key={nilai} value={nilai}>{label}</option>)}
+                        </Pilihan>
+                        <Pilihan label="Status pembayaran" value={form.data.status} onChange={(nilai) => form.setData('status', nilai)}>
+                            {Object.entries(opsi_status).map(([nilai, label]) => <option key={nilai} value={nilai}>{label}</option>)}
+                        </Pilihan>
+                        <div className="flex flex-wrap gap-2">
+                            <button type="submit" disabled={form.processing} className="min-h-11 flex-1 rounded-full bg-emerald-700 px-4 py-2 text-sm font-bold text-white hover:bg-emerald-950 disabled:opacity-50">
+                                {form.processing ? 'Memuat…' : 'Terapkan filter'}
+                            </button>
+                            {(filterAktif || form.isDirty) && (
+                                <Link href="/warga/laporan" preserveScroll className="inline-flex min-h-11 items-center rounded-full border border-emerald-950/20 px-4 text-sm font-bold text-emerald-700 hover:bg-emerald-700/5">Hapus filter</Link>
+                            )}
+                        </div>
+                        {Object.keys(form.errors).length > 0 && (
+                            <ul role="alert" className="grid gap-1 text-sm font-medium text-emerald-950 sm:col-span-full">
+                                {Object.entries(form.errors).map(([field, message]) => <li key={field}>{message}</li>)}
+                            </ul>
+                        )}
+                    </form>
+                    <p className="text-xs text-emerald-950/75">
+                        {filterAktif ? [label_filter.periode, label_filter.jenis, label_filter.status].join(' · ') + '. ' : ''}
+                        Unduhan dan cetak mengikuti filter yang sudah diterapkan.
+                    </p>
+                </section>
 
                 {/* ═══ STATISTIK RINGKASAN (HIJAU = LUNAS, MERAH = BELUM BAYAR) ═══ */}
                 <motion.div
@@ -239,7 +290,7 @@ export default function WargaLaporanIndex({ keluarga, iuran_kk = [], setoran_kk 
                             {rupiah(statistik.total_belum_kk)}
                         </p>
                         <p className={`text-[11px] mt-1 font-semibold ${hasTunggakan ? 'text-red-700/80' : 'text-emerald-700/80'}`}>
-                            {hasTunggakan ? 'Segera selesaikan tagihan' : 'Tidak ada tunggakan'}
+                            {filterAktif ? 'Berdasarkan filter laporan' : hasTunggakan ? 'Segera selesaikan tagihan' : 'Tidak ada tunggakan'}
                         </p>
                     </motion.div>
 
@@ -314,56 +365,56 @@ export default function WargaLaporanIndex({ keluarga, iuran_kk = [], setoran_kk 
                     </div>
 
                     <div className="overflow-x-auto">
-                        <table className="w-full min-w-[700px]">
-                            <thead className="bg-emerald-50/60 border-b border-emerald-950/10">
-                                <tr>
-                                    <th className="text-left px-6 md:px-8 py-4 text-[11px] font-bold text-emerald-950/60 uppercase tracking-widest">
+                        <table role="table" className="opbm-tabel-kartu w-full min-w-[700px]">
+                            <thead role="rowgroup" className="bg-emerald-50/60 border-b border-emerald-950/10">
+                                <tr role="row">
+                                    <th role="columnheader" className="text-left px-6 md:px-8 py-4 text-[11px] font-bold text-emerald-950/60 uppercase tracking-widest">
                                         Jenis
                                     </th>
-                                    <th className="text-left px-6 py-4 text-[11px] font-bold text-emerald-950/60 uppercase tracking-widest">
+                                    <th role="columnheader" className="text-left px-6 py-4 text-[11px] font-bold text-emerald-950/60 uppercase tracking-widest">
                                         Periode
                                     </th>
-                                    <th className="text-left px-6 py-4 text-[11px] font-bold text-emerald-950/60 uppercase tracking-widest">
+                                    <th role="columnheader" className="text-left px-6 py-4 text-[11px] font-bold text-emerald-950/60 uppercase tracking-widest">
                                         Metode
                                     </th>
-                                    <th className="text-right px-6 py-4 text-[11px] font-bold text-emerald-950/60 uppercase tracking-widest">
+                                    <th role="columnheader" className="text-right px-6 py-4 text-[11px] font-bold text-emerald-950/60 uppercase tracking-widest">
                                         Nominal
                                     </th>
-                                    <th className="text-center px-6 py-4 text-[11px] font-bold text-emerald-950/60 uppercase tracking-widest">
+                                    <th role="columnheader" className="text-center px-6 py-4 text-[11px] font-bold text-emerald-950/60 uppercase tracking-widest">
                                         Status
                                     </th>
-                                    <th className="text-left px-6 md:px-8 py-4 text-[11px] font-bold text-emerald-950/60 uppercase tracking-widest">
+                                    <th role="columnheader" className="text-left px-6 md:px-8 py-4 text-[11px] font-bold text-emerald-950/60 uppercase tracking-widest">
                                         Tgl Bayar
                                     </th>
                                 </tr>
                             </thead>
-                            <tbody className="divide-y divide-emerald-950/10">
+                            <tbody role="rowgroup" className="divide-y divide-emerald-950/10">
                                 {iuran_kk.length === 0 ? (
-                                    <tr>
-                                        <td colSpan="6" className="text-center py-12 text-emerald-950/60 text-sm font-medium">
-                                            Belum ada riwayat pembayaran iuran.
+                                    <tr role="row">
+                                        <td role="cell" colSpan="6" className="text-center py-12 text-emerald-950/60 text-sm font-medium">
+                                            {filterAktif ? 'Tidak ada iuran yang sesuai dengan filter.' : 'Belum ada riwayat pembayaran iuran.'}
                                         </td>
                                     </tr>
                                 ) : (
                                     iuran_kk.map((item) => {
                                         const sc = statusConfig(item.status);
                                         return (
-                                            <tr key={item.id} className={`transition-colors ${sc.rowBg}`}>
-                                                <td className={`px-6 md:px-8 py-4 ${sc.accentBar}`}>
+                                            <tr role="row" key={item.id} className={`transition-colors ${sc.rowBg}`}>
+                                                <td role="cell" data-kolom="Jenis" className={`px-6 md:px-8 py-4 ${sc.accentBar}`}>
                                                     <span className="font-bold text-emerald-950 text-sm">{item.nama_lengkap}</span>
                                                 </td>
-                                                <td className="px-6 py-4 text-sm font-semibold text-emerald-950/75">
+                                                <td role="cell" data-kolom="Periode" className="px-6 py-4 text-sm font-semibold text-emerald-950/75">
                                                     {item.bulan_label}
                                                 </td>
-                                                <td className="px-6 py-4">
+                                                <td role="cell" data-kolom="Metode" className="px-6 py-4">
                                                     <span className="text-[11px] font-bold bg-white border border-emerald-950/10 text-emerald-950 px-3 py-1 rounded-full uppercase tracking-wider">
                                                         {item.metode || '-'}
                                                     </span>
                                                 </td>
-                                                <td className={`px-6 py-4 text-right font-extrabold whitespace-nowrap tabular-nums ${sc.nominalText}`}>
+                                                <td role="cell" data-kolom="Nominal" className={`px-6 py-4 text-right font-extrabold whitespace-nowrap tabular-nums ${sc.nominalText}`}>
                                                     {rupiah(item.jumlah)}
                                                 </td>
-                                                <td className="px-6 py-4 text-center">
+                                                <td role="cell" data-kolom="Status" className="px-6 py-4 text-center">
                                                     <span
                                                         className={`inline-flex items-center gap-1.5 text-xs px-3 py-1 rounded-full font-bold border whitespace-nowrap ${sc.badgeBg} ${sc.badgeText} ${sc.badgeBorder}`}
                                                     >
@@ -371,7 +422,7 @@ export default function WargaLaporanIndex({ keluarga, iuran_kk = [], setoran_kk 
                                                         {sc.label}
                                                     </span>
                                                 </td>
-                                                <td className="px-6 md:px-8 py-4 text-sm text-emerald-950/70 whitespace-nowrap tabular-nums">
+                                                <td role="cell" data-kolom="Tgl Bayar" className="px-6 md:px-8 py-4 text-sm text-emerald-950/70 whitespace-nowrap tabular-nums">
                                                     {item.tgl_bayar || '-'}
                                                 </td>
                                             </tr>
@@ -409,51 +460,51 @@ export default function WargaLaporanIndex({ keluarga, iuran_kk = [], setoran_kk 
                     </div>
 
                     <div className="overflow-x-auto">
-                        <table className="w-full min-w-[600px]">
-                            <thead className="bg-emerald-50/60 border-b border-emerald-950/10">
-                                <tr>
-                                    <th className="text-left px-6 md:px-8 py-4 text-[11px] font-bold text-emerald-950/60 uppercase tracking-widest">
+                        <table role="table" className="opbm-tabel-kartu w-full min-w-[600px]">
+                            <thead role="rowgroup" className="bg-emerald-50/60 border-b border-emerald-950/10">
+                                <tr role="row">
+                                    <th role="columnheader" className="text-left px-6 md:px-8 py-4 text-[11px] font-bold text-emerald-950/60 uppercase tracking-widest">
                                         Tanggal
                                     </th>
-                                    <th className="text-left px-6 py-4 text-[11px] font-bold text-emerald-950/60 uppercase tracking-widest">
+                                    <th role="columnheader" className="text-left px-6 py-4 text-[11px] font-bold text-emerald-950/60 uppercase tracking-widest">
                                         Penyetor
                                     </th>
-                                    <th className="text-left px-6 py-4 text-[11px] font-bold text-emerald-950/60 uppercase tracking-widest">
+                                    <th role="columnheader" className="text-left px-6 py-4 text-[11px] font-bold text-emerald-950/60 uppercase tracking-widest">
                                         Jenis
                                     </th>
-                                    <th className="text-right px-6 py-4 text-[11px] font-bold text-emerald-950/60 uppercase tracking-widest">
+                                    <th role="columnheader" className="text-right px-6 py-4 text-[11px] font-bold text-emerald-950/60 uppercase tracking-widest">
                                         Berat (Kg)
                                     </th>
-                                    <th className="text-right px-6 md:px-8 py-4 text-[11px] font-bold text-emerald-950/60 uppercase tracking-widest">
+                                    <th role="columnheader" className="text-right px-6 md:px-8 py-4 text-[11px] font-bold text-emerald-950/60 uppercase tracking-widest">
                                         Poin
                                     </th>
                                 </tr>
                             </thead>
-                            <tbody className="divide-y divide-emerald-950/10">
+                            <tbody role="rowgroup" className="divide-y divide-emerald-950/10">
                                 {setoran_kk.length === 0 ? (
-                                    <tr>
-                                        <td colSpan="5" className="text-center py-12 text-emerald-950/60 text-sm font-medium">
-                                            Belum ada riwayat setoran sampah.
+                                    <tr role="row">
+                                        <td role="cell" colSpan="5" className="text-center py-12 text-emerald-950/60 text-sm font-medium">
+                                            {filters.bulan ? 'Tidak ada setoran sampah pada bulan ini.' : 'Belum ada riwayat setoran sampah.'}
                                         </td>
                                     </tr>
                                 ) : (
                                     setoran_kk.map((s) => (
-                                        <tr key={s.id} className="hover:bg-emerald-50/40 transition-colors">
-                                            <td className="px-6 md:px-8 py-4 text-sm font-semibold text-emerald-950/75 tabular-nums">
+                                        <tr role="row" key={s.id} className="hover:bg-emerald-50/40 transition-colors">
+                                            <td role="cell" data-kolom="Tanggal" className="px-6 md:px-8 py-4 text-sm font-semibold text-emerald-950/75 tabular-nums">
                                                 {s.tgl_setor}
                                             </td>
-                                            <td className="px-6 py-4 font-bold text-emerald-950 text-sm">
+                                            <td role="cell" data-kolom="Penyetor" className="px-6 py-4 font-bold text-emerald-950 text-sm">
                                                 {s.nama_penyetor}
                                             </td>
-                                            <td className="px-6 py-4">
+                                            <td role="cell" data-kolom="Jenis" className="px-6 py-4">
                                                 <span className="text-[11px] font-bold bg-emerald-50 border border-emerald-950/10 text-emerald-950 px-3 py-1 rounded-full uppercase tracking-wider">
                                                     {s.jenis}
                                                 </span>
                                             </td>
-                                            <td className="px-6 py-4 text-right font-extrabold text-emerald-950 tabular-nums">
+                                            <td role="cell" data-kolom="Berat (Kg)" className="px-6 py-4 text-right font-extrabold text-emerald-950 tabular-nums">
                                                 {s.berat_kg} Kg
                                             </td>
-                                            <td className="px-6 md:px-8 py-4 text-right font-extrabold text-emerald-700 tabular-nums">
+                                            <td role="cell" data-kolom="Poin" className="px-6 md:px-8 py-4 text-right font-extrabold text-emerald-700 tabular-nums">
                                                 +{s.poin}
                                             </td>
                                         </tr>

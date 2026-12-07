@@ -1,43 +1,42 @@
 <?php
 
-use Illuminate\Support\Facades\Route;
-
-// Auth Controllers
-use App\Http\Controllers\Auth\LoginController;
-use App\Http\Controllers\Auth\RegisterController;
-
-// Admin Controllers (PAGUYUBAN)
 use App\Http\Controllers\Admin\DashboardController as AdminDashboard;
-use App\Http\Controllers\Admin\RtController as AdminRtController;
-use App\Http\Controllers\Admin\SetoranController as AdminSetoranController;
+// Auth Controllers
 use App\Http\Controllers\Admin\LaporanController as AdminLaporanController;
 use App\Http\Controllers\Admin\ProfilController as AdminProfilController;
-
+// Admin Controllers (PAGUYUBAN)
+use App\Http\Controllers\Admin\RtController as AdminRtController;
+use App\Http\Controllers\Admin\SetoranController as AdminSetoranController;
+use App\Http\Controllers\Auth\LoginController;
+use App\Http\Controllers\Auth\RegisterController;
+use App\Http\Controllers\Bendahara\AnggotaController;
 // Bendahara Controllers (RT)
 use App\Http\Controllers\Bendahara\DashboardController as BendaharaDashboard;
-use App\Http\Controllers\Bendahara\KeluargaController;
-use App\Http\Controllers\Bendahara\AnggotaController;
-use App\Http\Controllers\Bendahara\PengurusController;
 use App\Http\Controllers\Bendahara\IuranController;
+use App\Http\Controllers\Bendahara\KasController;
+use App\Http\Controllers\Bendahara\KeluargaController;
+use App\Http\Controllers\Bendahara\LaporanController as BendaharaLaporanController;
+use App\Http\Controllers\Bendahara\NotifikasiController as NotifikasiRtController;
+use App\Http\Controllers\Bendahara\OperasionalController;
+use App\Http\Controllers\Bendahara\PengaturanController;
+use App\Http\Controllers\Bendahara\PengurusController;
+use App\Http\Controllers\Bendahara\ProfilController as BendaharaProfilController;
+use App\Http\Controllers\Bendahara\RiwayatIuranController;
 use App\Http\Controllers\Bendahara\SetoranController as BendaharaSetoranController;
 use App\Http\Controllers\Bendahara\SetorPaguyubanController;
-use App\Http\Controllers\Bendahara\LaporanController as BendaharaLaporanController;
-use App\Http\Controllers\Bendahara\PengaturanController;
-use App\Http\Controllers\Bendahara\ProfilController as BendaharaProfilController;
-use App\Http\Controllers\Bendahara\KasController; 
-
 // Warga Controllers (Read-Only)
+use App\Http\Controllers\LandingController;
+use App\Http\Controllers\MidtransController;
+use App\Http\Controllers\PengaduanController;
 use App\Http\Controllers\Warga\DashboardController as WargaDashboard;
 use App\Http\Controllers\Warga\IuranController as WargaIuranController;
 use App\Http\Controllers\Warga\LaporanController as WargaLaporanController;
 use App\Http\Controllers\Warga\LayananController as WargaLayananController;
-use App\Http\Controllers\Warga\ProfilController as WargaProfilController;
-
+use App\Http\Controllers\Warga\NotifikasiController;
 // Landing Controller
-use App\Http\Controllers\LandingController;
-
+use App\Http\Controllers\Warga\ProfilController as WargaProfilController;
 // ⭐ MIDTRANS CONTROLLER ⭐
-use App\Http\Controllers\MidtransController;
+use Illuminate\Support\Facades\Route;
 
 /*
 |--------------------------------------------------------------------------
@@ -45,7 +44,7 @@ use App\Http\Controllers\MidtransController;
 |--------------------------------------------------------------------------
 */
 Route::get('/', [LandingController::class, 'index'])->name('landing');
-Route::get('/help', [LandingController::class, 'help'])->name('help'); 
+Route::get('/help', [LandingController::class, 'help'])->name('help');
 Route::get('/dashboard', fn () => redirect('/'))->name('dashboard');
 
 /*
@@ -62,7 +61,6 @@ Route::middleware('guest')->group(function () {
     Route::post('/register', [RegisterController::class, 'register']);
 
     Route::get('/forgot-password', [LoginController::class, 'showForgotForm'])->name('password.request');
-    Route::post('/forgot-password', [LoginController::class, 'resetPassword'])->name('password.reset');
 });
 
 /*
@@ -99,8 +97,11 @@ Route::middleware(['auth', 'role:paguyuban'])
 
         // ═══ Konfirmasi Setoran ═══
         Route::get('/setoran', [AdminSetoranController::class, 'index'])->name('setoran.index');
+        Route::get('/setoran/{id}', [AdminSetoranController::class, 'show'])->whereUuid('id')->name('setoran.show');
+        Route::get('/setoran/{id}/bukti', [AdminSetoranController::class, 'bukti'])->whereUuid('id')->name('setoran.bukti');
         Route::post('/setoran/{id}/terima', [AdminSetoranController::class, 'terima'])->name('setoran.terima');
         Route::post('/setoran/{id}/tolak', [AdminSetoranController::class, 'tolak'])->name('setoran.tolak');
+        Route::post('/setoran/{id}/koreksi', [AdminSetoranController::class, 'koreksi'])->name('setoran.koreksi');
         Route::post('/setoran/{id}/batal', [AdminSetoranController::class, 'batal'])->name('setoran.batal');
 
         // ═══ Laporan ═══
@@ -127,6 +128,23 @@ Route::middleware(['auth', 'role:admin,bendahara,sekretaris,petugas_cash'])
     ->group(function () {
 
         Route::get('/dashboard', [BendaharaDashboard::class, 'index'])->name('dashboard');
+        Route::get('/notifikasi', [NotifikasiRtController::class, 'index'])->name('notifikasi.index');
+        Route::post('/notifikasi/{id}/buka', [NotifikasiRtController::class, 'buka'])->whereUuid('id')->name('notifikasi.buka');
+
+        Route::middleware('role:admin,bendahara,sekretaris')->group(function () {
+            Route::get('/operasional', [OperasionalController::class, 'index'])->name('operasional.index');
+            Route::put('/operasional/jadwal', [OperasionalController::class, 'simpanJadwal'])->name('operasional.jadwal');
+            Route::post('/operasional/pengumuman', [OperasionalController::class, 'simpanPengumuman'])->name('operasional.pengumuman.store');
+            Route::put('/operasional/pengumuman/{id}', [OperasionalController::class, 'simpanPengumuman'])->whereUuid('id')->name('operasional.pengumuman.update');
+            Route::post('/operasional/pengumuman/{id}/arsip', [OperasionalController::class, 'arsipkan'])->whereUuid('id')->name('operasional.pengumuman.arsip');
+            Route::get('/pengaduan', [PengaduanController::class, 'index'])->name('pengaduan.index');
+            Route::get('/pengaduan/{id}', [PengaduanController::class, 'index'])->whereUuid('id')->name('pengaduan.show');
+            Route::put('/pengaduan/{id}', [PengaduanController::class, 'proses'])->whereUuid('id')->name('pengaduan.proses');
+        });
+        Route::middleware('role:admin,bendahara')->group(function () {
+            Route::get('/rekonsiliasi', [OperasionalController::class, 'rekonsiliasi'])->name('rekonsiliasi.index');
+            Route::post('/rekonsiliasi/{id}', [OperasionalController::class, 'periksa'])->whereUuid('id')->middleware('throttle:15,1')->name('rekonsiliasi.periksa');
+        });
 
         // ═══ Kelola Keluarga ═══
         Route::get('/keluarga', [KeluargaController::class, 'index'])->name('keluarga.index');
@@ -138,9 +156,10 @@ Route::middleware(['auth', 'role:admin,bendahara,sekretaris,petugas_cash'])
         Route::get('/keluarga/{keluarga}/edit', [KeluargaController::class, 'edit'])->name('keluarga.edit');
         Route::put('/keluarga/{keluarga}', [KeluargaController::class, 'update'])->name('keluarga.update');
         Route::delete('/keluarga/{keluarga}', [KeluargaController::class, 'destroy'])->name('keluarga.destroy');
-        
+
         // ═══ Reset Password Warga ═══
-        Route::post('/keluarga/{keluarga}/reset-password', [KeluargaController::class, 'resetPassword'])->name('keluarga.resetPassword');
+        Route::post('/keluarga/{keluarga}/reset-password', [KeluargaController::class, 'resetPassword'])
+            ->middleware('role:admin,bendahara')->name('keluarga.resetPassword');
 
         // ═══ Anggota Keluarga ═══
         Route::post('/keluarga/{keluarga}/anggota', [AnggotaController::class, 'store'])->name('anggota.store');
@@ -149,7 +168,7 @@ Route::middleware(['auth', 'role:admin,bendahara,sekretaris,petugas_cash'])
 
         // ═══ Pengurus ═══
         Route::get('/pengurus', [PengurusController::class, 'index'])->name('pengurus.index');
-        Route::get('/pengurus/{id}', [PengurusController::class, 'show'])->name('pengurus.show');
+        Route::get('/pengurus/{id}', [PengurusController::class, 'show'])->whereUuid('id')->name('pengurus.show');
 
         Route::middleware('role:admin')->group(function () {
             Route::get('/pengurus/create', [PengurusController::class, 'create'])->name('pengurus.create');
@@ -164,6 +183,9 @@ Route::middleware(['auth', 'role:admin,bendahara,sekretaris,petugas_cash'])
         Route::get('/iuran', [IuranController::class, 'index'])->name('iuran.index');
         Route::get('/iuran/create', [IuranController::class, 'create'])->name('iuran.create');
         Route::get('/iuran/detail/{id}', [IuranController::class, 'show'])->name('iuran.show');
+        Route::get('/iuran/{id}/riwayat', [RiwayatIuranController::class, 'show'])->whereUuid('id')->name('iuran.riwayat');
+        Route::post('/iuran/{id}/batal', [RiwayatIuranController::class, 'batal'])->whereUuid('id')
+            ->middleware('role:admin,bendahara')->name('iuran.batal');
         Route::post('/iuran/update-payment', [IuranController::class, 'updatePayment'])->name('iuran.updatePayment');
         Route::post('/iuran/cash', [IuranController::class, 'storeCash'])->name('iuran.storeCash');
         Route::post('/iuran/manual', [IuranController::class, 'storeManual'])->name('iuran.storeManual');
@@ -177,14 +199,16 @@ Route::middleware(['auth', 'role:admin,bendahara,sekretaris,petugas_cash'])
         Route::delete('/kas/{kas}', [KasController::class, 'destroy'])->name('kas.destroy');
 
         // ═══ Konfirmasi Setoran ═══
-        Route::get('/setoran', [BendaharaSetoranController::class, 'index'])->name('setoran.index');
-        Route::post('/setoran', [BendaharaSetoranController::class, 'store'])->name('setoran.store');
+        Route::get('/setoran', fn () => redirect()->route('bendahara.iuran.index'))->name('setoran.index');
+        Route::post('/setoran', [IuranController::class, 'storeCash'])->name('setoran.store');
         Route::post('/setoran/{id}/verifikasi', [BendaharaSetoranController::class, 'verifikasi'])->name('setoran.verifikasi');
 
         // ═══ Setor ke Paguyuban ═══
         Route::get('/setor-paguyuban', [SetorPaguyubanController::class, 'index'])->name('setorPaguyuban.index');
         Route::post('/setor-paguyuban', [SetorPaguyubanController::class, 'store'])->name('setorPaguyuban.store');
         Route::get('/setor-paguyuban/{id}', [SetorPaguyubanController::class, 'show'])->name('setorPaguyuban.show');
+        Route::post('/setor-paguyuban/{id}/ajukan-ulang', [SetorPaguyubanController::class, 'store'])->whereUuid('id')->name('setorPaguyuban.ajukanUlang');
+        Route::get('/setor-paguyuban/{id}/bukti', [SetorPaguyubanController::class, 'bukti'])->whereUuid('id')->name('setorPaguyuban.bukti');
 
         // ═══ Pengaturan ═══
         Route::get('/pengaturan', [PengaturanController::class, 'index'])->name('pengaturan.index');
@@ -195,7 +219,7 @@ Route::middleware(['auth', 'role:admin,bendahara,sekretaris,petugas_cash'])
 
         // ═══ Laporan ═══
         Route::get('/laporan', [BendaharaLaporanController::class, 'index'])->name('laporan.index');
-        
+
         // ⭐ RUTE LAPORAN KAS (BARU) ⭐
         Route::get('/laporan/kas', [BendaharaLaporanController::class, 'kas'])->name('laporan.kas');
         Route::get('/laporan/kas/export-excel', [BendaharaLaporanController::class, 'exportKasExcel'])->name('laporan.kas.exportExcel');
@@ -223,11 +247,16 @@ Route::middleware(['auth', 'role:warga'])
     ->name('warga.')
     ->group(function () {
         Route::get('/dashboard', [WargaDashboard::class, 'index'])->name('dashboard');
-        
+        Route::get('/pengaduan', [PengaduanController::class, 'index'])->name('pengaduan.index');
+        Route::post('/pengaduan', [PengaduanController::class, 'simpan'])->middleware('throttle:10,1')->name('pengaduan.simpan');
+        Route::get('/notifikasi', [NotifikasiController::class, 'index'])->name('notifikasi.index');
+        Route::post('/notifikasi/{id}/buka', [NotifikasiController::class, 'buka'])->whereUuid('id')->name('notifikasi.buka');
+
         // ═══ Iuran ═══
         Route::get('/iuran', [WargaIuranController::class, 'index'])->name('iuran.index');
+        Route::get('/iuran/{id}/kuitansi', [WargaIuranController::class, 'kuitansi'])->whereUuid('id')->name('iuran.kuitansi');
         Route::post('/iuran/{iuran}/bayar', [WargaIuranController::class, 'bayar'])->name('iuran.bayar');
-        
+
         // ═══ Laporan ═══
         Route::get('/laporan', [WargaLaporanController::class, 'index'])->name('laporan.index');
         Route::get('/laporan/export-pdf', [WargaLaporanController::class, 'exportPdf'])->name('laporan.exportPdf');
@@ -240,10 +269,11 @@ Route::middleware(['auth', 'role:warga'])
             Route::get('/panduan', [WargaLayananController::class, 'panduan'])->name('panduan');
             Route::get('/kontak', [WargaLayananController::class, 'kontak'])->name('kontak');
             Route::get('/pengumuman', [WargaLayananController::class, 'pengumuman'])->name('pengumuman');
+            Route::get('/pengumuman/{id}/undangan', [WargaLayananController::class, 'undangan'])->whereUuid('id')->name('pengumuman.undangan');
             Route::get('/faq', [WargaLayananController::class, 'faq'])->name('faq');
-            
+
             // ⭐ TAMBAHAN BARU: Rute Syarat Surat
-            Route::get('/surat', [WargaLayananController::class, 'surat'])->name('surat'); 
+            Route::get('/surat', [WargaLayananController::class, 'surat'])->name('surat');
         });
 
         // ═══ Profil ═══
@@ -253,7 +283,6 @@ Route::middleware(['auth', 'role:warga'])
         Route::post('/profil/foto', [WargaProfilController::class, 'updateFoto'])->name('profil.foto');
     });
 
-
 /*
 |--------------------------------------------------------------------------
 | MIDTRANS ROUTES
@@ -262,6 +291,7 @@ Route::middleware(['auth', 'role:warga'])
 // Route untuk membuat token pembayaran (Hanya bisa diakses jika sudah login)
 Route::middleware(['auth'])->group(function () {
     Route::post('/midtrans/create-transaction', [MidtransController::class, 'createTransaction'])->name('midtrans.create');
+    Route::post('/midtrans/status', [MidtransController::class, 'status'])->middleware('throttle:30,1')->name('midtrans.status');
 });
 
 // Route Webhook (Diletakkan di luar auth karena yang mengakses adalah server Midtrans)

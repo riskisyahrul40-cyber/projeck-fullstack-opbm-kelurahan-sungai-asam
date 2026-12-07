@@ -132,12 +132,6 @@ export default function BendaharaDashboard({
                             >
                                 + Buat Tagihan
                             </Link>
-                            <Link
-                                href="/bendahara/setoran"
-                                className="bg-white text-emerald-950 hover:bg-emerald-50 px-5 py-2.5 rounded-full text-xs md:text-sm font-bold shadow-md transition-colors"
-                            >
-                                Konfirmasi Bayar
-                            </Link>
                         </div>
                     </div>
                 </div>
@@ -169,13 +163,9 @@ export default function BendaharaDashboard({
                     </div>
 
                     <div className="bg-emerald-50/75 rounded-3xl p-5 md:p-6 border border-emerald-200 shadow-xs">
-                        <div className="flex items-center justify-between gap-2 mb-2">
+                        <div className="mb-2">
                             <span className="text-[11px] font-bold text-emerald-800 uppercase tracking-wider">
                                 Iuran Terkumpul
-                            </span>
-                            <span className="inline-flex items-center gap-1 text-[10px] font-bold bg-white text-emerald-700 border border-emerald-200 px-2 py-0.5 rounded-full">
-                                <span className="w-1.5 h-1.5 rounded-full bg-emerald-600" />
-                                Masuk
                             </span>
                         </div>
                         <p className="text-2xl md:text-3xl font-black text-emerald-700 tabular-nums">
@@ -390,18 +380,13 @@ export default function BendaharaDashboard({
 
                     {/* Grafik Tren Iuran 6 Bulan (1 Kolom) */}
                     <div className="xl:col-span-1 bg-white rounded-3xl shadow-xs border border-emerald-950/10 overflow-hidden flex flex-col">
-                        <div className="px-6 py-5 border-b border-emerald-950/10 bg-emerald-50/35 flex items-center justify-between gap-2">
-                            <div>
-                                <h2 className="text-base md:text-lg font-extrabold text-emerald-950">
-                                    Tren Iuran (6 Bulan)
-                                </h2>
-                                <p className="text-xs text-emerald-950/60 mt-0.5">
-                                    Iuran warga yang sudah masuk
-                                </p>
-                            </div>
-                            <span className="text-[10px] font-bold bg-emerald-50 text-emerald-700 border border-emerald-200 px-2.5 py-1 rounded-full">
-                                Masuk
-                            </span>
+                        <div className="px-6 py-5 border-b border-emerald-950/10 bg-emerald-50/35">
+                            <h2 className="text-base md:text-lg font-extrabold text-emerald-950">
+                                Tren Iuran (6 Bulan)
+                            </h2>
+                            <p className="text-xs text-emerald-950/60 mt-0.5">
+                                Iuran warga yang sudah masuk
+                            </p>
                         </div>
 
                         <div className="p-6 flex-1 flex flex-col justify-end">
@@ -431,7 +416,7 @@ export default function BendaharaDashboard({
                 </div>
 
                 {/* ═══ QUICK ACTIONS ═══ */}
-                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
                     <Link
                         href="/bendahara/iuran/create"
                         className="bg-white p-5 rounded-3xl border border-emerald-950/10 shadow-xs hover:border-emerald-600/40 hover:bg-emerald-50/30 transition-colors flex items-center justify-between gap-3"
@@ -442,19 +427,6 @@ export default function BendaharaDashboard({
                         </div>
                         <span className="text-xs font-bold text-emerald-700 bg-emerald-50 border border-emerald-200 px-3 py-1 rounded-full shrink-0">
                             Tagihan
-                        </span>
-                    </Link>
-
-                    <Link
-                        href="/bendahara/setoran"
-                        className="bg-white p-5 rounded-3xl border border-emerald-950/10 shadow-xs hover:border-emerald-600/40 hover:bg-emerald-50/30 transition-colors flex items-center justify-between gap-3"
-                    >
-                        <div>
-                            <p className="font-extrabold text-emerald-950 text-sm">Konfirmasi Bayar</p>
-                            <p className="text-xs text-emerald-950/60 mt-0.5">Verifikasi pembayaran warga</p>
-                        </div>
-                        <span className="text-xs font-bold text-emerald-700 bg-emerald-50 border border-emerald-200 px-3 py-1 rounded-full shrink-0">
-                            Cek
                         </span>
                     </Link>
 

@@ -51,6 +51,14 @@
             <td><strong>Tipe</strong></td>
             <td colspan="3">: {{ $keluarga['tipe_keluarga'] === 'RUMAH_KOS' ? 'Rumah Kos' : 'Keluarga Biasa' }}</td>
         </tr>
+        <tr>
+            <td><strong>Periode</strong></td>
+            <td colspan="3">: {{ $label_filter['periode'] }}</td>
+        </tr>
+        <tr>
+            <td><strong>Filter Iuran</strong></td>
+            <td colspan="3">: {{ $label_filter['jenis'] }} · {{ $label_filter['status'] }}</td>
+        </tr>
     </table>
 
     <div class="stat-box">
@@ -84,17 +92,19 @@
             </tr>
         </thead>
         <tbody>
-            @foreach($iuran_kk as $index => $i)
+            @forelse($iuran_kk as $index => $i)
             <tr>
                 <td>{{ $index + 1 }}</td>
                 <td>{{ $i['bulan_label'] }}</td>
                 <td>{{ $i['nama_lengkap'] }}</td>
                 <td class="text-right">Rp {{ number_format($i['jumlah'], 0, ',', '.') }}</td>
                 <td>{{ $i['metode'] ?? '-' }}</td>
-                <td>{{ $i['status'] }}</td>
+                <td>{{ $label_status[$i['status']] ?? $i['status'] }}</td>
                 <td>{{ $i['tgl_bayar'] ?? '-' }}</td>
             </tr>
-            @endforeach
+            @empty
+            <tr><td colspan="7">Tidak ada iuran yang sesuai dengan filter.</td></tr>
+            @endforelse
         </tbody>
     </table>
 
@@ -111,7 +121,7 @@
             </tr>
         </thead>
         <tbody>
-            @foreach($setoran_kk as $index => $s)
+            @forelse($setoran_kk as $index => $s)
             <tr>
                 <td>{{ $index + 1 }}</td>
                 <td>{{ $s['tgl_setor'] }}</td>
@@ -120,7 +130,9 @@
                 <td class="text-right">{{ $s['berat_kg'] }}</td>
                 <td class="text-right">{{ $s['poin'] }}</td>
             </tr>
-            @endforeach
+            @empty
+            <tr><td colspan="6">Tidak ada setoran sampah pada periode ini.</td></tr>
+            @endforelse
         </tbody>
     </table>
 

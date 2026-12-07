@@ -1,3 +1,4 @@
+import Pilihan from '@/Components/Pilihan';
 import React, { useState } from 'react';
 import AppLayout from '@/Layouts/AppLayout';
 import { Head, router } from '@inertiajs/react';
@@ -121,13 +122,10 @@ export default function LaporanIndex({
                         </div>
 
                         <div>
-                            <label className="block text-[11px] font-bold text-emerald-950/65 uppercase tracking-wider mb-1.5">
-                                Jenis Iuran
-                            </label>
-                            <select
+                            <Pilihan
+                                label="Jenis Iuran"
                                 value={selectedJenis}
-                                onChange={(e) => setSelectedJenis(e.target.value)}
-                                className="w-full border border-emerald-950/15 rounded-2xl px-3.5 py-2.5 text-xs md:text-sm font-bold bg-emerald-50/30 focus:bg-white focus:border-emerald-600 outline-none text-emerald-950 cursor-pointer"
+                                onChange={setSelectedJenis}
                             >
                                 <option value="ALL">Semua Jenis</option>
                                 <option value="IURAN_SAMPAH">Iuran Sampah</option>
@@ -135,23 +133,20 @@ export default function LaporanIndex({
                                 <option value="KEGIATAN_RT">Kegiatan RT</option>
                                 <option value="KEBERSIHAN">Kebersihan</option>
                                 <option value="DENDA">Denda</option>
-                            </select>
+                            </Pilihan>
                         </div>
 
                         <div>
-                            <label className="block text-[11px] font-bold text-emerald-950/65 uppercase tracking-wider mb-1.5">
-                                Status Warga
-                            </label>
-                            <select
+                            <Pilihan
+                                label="Status Warga"
                                 value={selectedStatus}
-                                onChange={(e) => setSelectedStatus(e.target.value)}
-                                className="w-full border border-emerald-950/15 rounded-2xl px-3.5 py-2.5 text-xs md:text-sm font-bold bg-emerald-50/30 focus:bg-white focus:border-emerald-600 outline-none text-emerald-950 cursor-pointer"
+                                onChange={setSelectedStatus}
                             >
                                 <option value="ALL">Semua Status</option>
                                 <option value="LUNAS">Lunas</option>
                                 <option value="BELUM_LUNAS">Belum Lunas</option>
                                 <option value="TIDAK_ADA_TAGIHAN">Tidak Ada Tagihan</option>
-                            </select>
+                            </Pilihan>
                         </div>
 
                         <button
@@ -357,27 +352,27 @@ export default function LaporanIndex({
                         </div>
 
                         <div className="overflow-x-auto">
-                            <table className="w-full text-xs md:text-sm text-left min-w-[540px]">
-                                <thead className="bg-white border-b border-emerald-950/10">
-                                    <tr>
-                                        <th className="px-5 py-3.5 font-bold text-emerald-950/60 uppercase text-[11px] tracking-wider">
+                            <table role="table" className="opbm-tabel-kartu w-full text-xs md:text-sm text-left min-w-[540px]">
+                                <thead role="rowgroup" className="bg-white border-b border-emerald-950/10">
+                                    <tr role="row">
+                                        <th role="columnheader" className="px-5 py-3.5 font-bold text-emerald-950/60 uppercase text-[11px] tracking-wider">
                                             Nama KK / Usaha
                                         </th>
-                                        <th className="px-5 py-3.5 font-bold text-emerald-950/60 uppercase text-[11px] tracking-wider text-right">
+                                        <th role="columnheader" className="px-5 py-3.5 font-bold text-emerald-950/60 uppercase text-[11px] tracking-wider text-right">
                                             Tagihan
                                         </th>
-                                        <th className="px-5 py-3.5 font-bold text-emerald-950/60 uppercase text-[11px] tracking-wider text-right">
+                                        <th role="columnheader" className="px-5 py-3.5 font-bold text-emerald-950/60 uppercase text-[11px] tracking-wider text-right">
                                             Dibayar
                                         </th>
-                                        <th className="px-5 py-3.5 font-bold text-emerald-950/60 uppercase text-[11px] tracking-wider text-center">
+                                        <th role="columnheader" className="px-5 py-3.5 font-bold text-emerald-950/60 uppercase text-[11px] tracking-wider text-center">
                                             Status
                                         </th>
                                     </tr>
                                 </thead>
-                                <tbody className="divide-y divide-emerald-950/10">
+                                <tbody role="rowgroup" className="divide-y divide-emerald-950/10">
                                     {wargaList.length === 0 ? (
-                                        <tr>
-                                            <td colSpan="4" className="text-center py-8 text-emerald-950/60 font-medium">
+                                        <tr role="row">
+                                            <td role="cell" colSpan="4" className="text-center py-8 text-emerald-950/60 font-medium">
                                                 Tidak ada data warga yang cocok dengan filter.
                                             </td>
                                         </tr>
@@ -385,7 +380,7 @@ export default function LaporanIndex({
                                         wargaList.map((kk) => {
                                             const isBelum = kk?.status === 'BELUM_LUNAS';
                                             return (
-                                                <tr
+                                                <tr role="row"
                                                     key={kk.id}
                                                     className={`transition-colors ${
                                                         isBelum
@@ -393,19 +388,19 @@ export default function LaporanIndex({
                                                             : 'hover:bg-emerald-50/35'
                                                     }`}
                                                 >
-                                                    <td className="px-5 py-3.5">
+                                                    <td role="cell" data-kolom="Nama KK / Usaha" className="px-5 py-3.5">
                                                         <p className="font-bold text-emerald-950">{kk?.nama_kk}</p>
                                                         <p className="text-[11px] text-emerald-950/60 font-mono mt-0.5 tabular-nums">
                                                             {kk?.nik_kk} {kk?.tipe ? `• ${kk.tipe}` : ''}
                                                         </p>
                                                     </td>
-                                                    <td className="px-5 py-3.5 text-right font-bold text-emerald-950 font-mono tabular-nums">
+                                                    <td role="cell" data-kolom="Tagihan" className="px-5 py-3.5 text-right font-bold text-emerald-950 font-mono tabular-nums">
                                                         {rupiah(kk?.total_tagihan)}
                                                     </td>
-                                                    <td className="px-5 py-3.5 text-right font-extrabold text-emerald-700 font-mono tabular-nums">
+                                                    <td role="cell" data-kolom="Dibayar" className="px-5 py-3.5 text-right font-extrabold text-emerald-700 font-mono tabular-nums">
                                                         {rupiah(kk?.total_lunas)}
                                                     </td>
-                                                    <td className="px-5 py-3.5 text-center">
+                                                    <td role="cell" data-kolom="Status" className="px-5 py-3.5 text-center">
                                                         {kk?.status === 'LUNAS' && (
                                                             <span className="inline-flex items-center gap-1.5 text-emerald-700 font-bold text-[11px] bg-emerald-50 border border-emerald-200 px-3 py-1 rounded-full">
                                                                 <span className="w-1.5 h-1.5 rounded-full bg-emerald-600" />

@@ -1,4 +1,5 @@
-import React from 'react';
+import Pilihan from '@/Components/Pilihan';
+import React, { useRef } from 'react';
 import AppLayout from '@/Layouts/AppLayout';
 import { Head, Link, useForm } from '@inertiajs/react';
 
@@ -8,8 +9,9 @@ export default function IuranCreate({
     defaultIuranKos = 0,
 }) {
     const currentMonth = new Date().toISOString().slice(0, 7);
+    const referensiPenerbitan = useRef(null);
 
-    const { data, setData, post, processing, errors } = useForm({
+    const { data, setData, post, processing, errors, transform } = useForm({
         target_type: 'ALL',
         keluarga_id: '',
         jenis: 'IURAN_SAMPAH',
@@ -17,6 +19,7 @@ export default function IuranCreate({
         jumlah: defaultIuranKk,
         keterangan: '',
         bulan: currentMonth,
+        jatuh_tempo: '',
     });
 
     const rupiah = (n) => 'Rp ' + Number(n || 0).toLocaleString('id-ID');
@@ -31,18 +34,34 @@ export default function IuranCreate({
         (k) => String(k.id) === String(data.keluarga_id)
     );
 
-    const handleJenisChange = (e) => {
-        const val = e.target.value;
+    const handleJenisChange = (val) => {
         setData((prev) => ({
             ...prev,
             jenis: val,
+            target_type: val === 'DENDA' ? 'SPECIFIC' : prev.target_type,
             jumlah: val === 'IURAN_SAMPAH' ? defaultIuranKk : prev.jumlah,
         }));
     };
 
     const submit = (e) => {
         e.preventDefault();
-        post('/bendahara/iuran/manual');
+        if (processing) return;
+
+        if (data.jenis === 'DENDA' && !referensiPenerbitan.current) {
+            referensiPenerbitan.current = Array.from(
+                window.crypto.getRandomValues(new Uint8Array(16)),
+                (byte) => byte.toString(16).padStart(2, '0'),
+            ).join('');
+        }
+
+        transform((nilai) => ({
+            ...nilai,
+            referensi_penerbitan: nilai.jenis === 'DENDA' ? referensiPenerbitan.current : null,
+        }));
+        post('/bendahara/iuran/manual', {
+            onSuccess: () => { referensiPenerbitan.current = null; },
+            onError: () => { referensiPenerbitan.current = null; },
+        });
     };
 
     const labelJenis = {
@@ -180,13 +199,10 @@ export default function IuranCreate({
 
                                 {data.target_type === 'SPECIFIC' && (
                                     <div>
-                                        <label className="block text-xs font-bold text-emerald-950/70 uppercase tracking-wider mb-2">
-                                            Pilih Warga / Pelaku Usaha *
-                                        </label>
-                                        <select
+                                        <Pilihan
+                                            label="Pilih Warga / Pelaku Usaha *"
                                             value={data.keluarga_id}
-                                            onChange={(e) => setData('keluarga_id', e.target.value)}
-                                            className="w-full border border-emerald-950/15 rounded-2xl px-4 py-3 text-sm font-bold bg-emerald-50/30 focus:bg-white focus:border-emerald-600 outline-none transition-colors text-emerald-950 cursor-pointer"
+                                            onChange={(nilai) => setData('keluarga_id', nilai)}
                                         >
                                             <option value="">-- Pilih Nama Warga / Usaha --</option>
                                             {keluargaList.map((k) => (
@@ -194,7 +210,7 @@ export default function IuranCreate({
                                                     {k.nama_kk} ({k.nik_kk}) - {getLabelTipeKeluarga(k.tipe_keluarga)}
                                                 </option>
                                             ))}
-                                        </select>
+                                        </Pilihan>
                                         {errors.keluarga_id && (
                                             <p className="text-rose-900 text-xs font-bold mt-1.5">
                                                 {errors.keluarga_id}
@@ -207,20 +223,17 @@ export default function IuranCreate({
 
                                 <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
                                     <div>
-                                        <label className="block text-xs font-bold text-emerald-950/70 uppercase tracking-wider mb-2">
-                                            Jenis Tagihan *
-                                        </label>
-                                        <select
+                                        <Pilihan
+                                            label="Jenis Tagihan *"
                                             value={data.jenis}
                                             onChange={handleJenisChange}
-                                            className="w-full border border-emerald-950/15 rounded-2xl px-4 py-3 text-sm font-bold bg-emerald-50/30 focus:bg-white focus:border-emerald-600 outline-none transition-colors text-emerald-950 cursor-pointer"
                                         >
                                             <option value="IURAN_SAMPAH">Iuran Sampah</option>
                                             <option value="SUMBANGAN">Sumbangan</option>
                                             <option value="KEGIATAN_RT">Kegiatan RT</option>
                                             <option value="KEBERSIHAN">Kebersihan</option>
                                             <option value="DENDA">Denda</option>
-                                        </select>
+                                        </Pilihan>
                                         {errors.jenis && (
                                             <p className="text-rose-900 text-xs font-bold mt-1.5">
                                                 {errors.jenis}
@@ -288,11 +301,21 @@ export default function IuranCreate({
                                         )}
                                     </div>
 
+                                    <label className="block text-xs font-bold text-emerald-950/70 uppercase tracking-wider">
+                                        Jatuh tempo (opsional)
+                                        <input type="date" value={data.jatuh_tempo}
+                                            onChange={(event) => setData('jatuh_tempo', event.target.value)}
+                                            className="mt-2 w-full rounded-2xl border border-emerald-950/15 bg-emerald-50/30 px-4 py-3 text-sm font-normal" />
+                                        {errors.jatuh_tempo && <span className="mt-1 block text-rose-900">{errors.jatuh_tempo}</span>}
+                                    </label>
+
                                     <div className="md:col-span-2">
                                         <label className="block text-xs font-bold text-emerald-950/70 uppercase tracking-wider mb-2">
-                                            Keterangan (Opsional)
+                                            {data.jenis === 'DENDA' ? 'Alasan Denda' : 'Keterangan (Opsional)'}
                                         </label>
                                         <textarea
+                                            required={data.jenis === 'DENDA'}
+                                            maxLength={2000}
                                             value={data.keterangan}
                                             onChange={(e) => setData('keterangan', e.target.value)}
                                             rows={3}

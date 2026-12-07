@@ -3,28 +3,46 @@
 namespace App\Http\Controllers\Warga;
 
 use App\Http\Controllers\Controller;
-use Inertia\Inertia;
-use Illuminate\Http\Request;
 use App\Models\Iuran;
-use App\Models\SetoranSampah;
+use App\Models\Keluarga;
 use App\Models\Pengaturan;
+use App\Models\SetoranSampah;
 use Barryvdh\DomPDF\Facade\Pdf;
-use OpenSpout\Writer\XLSX\Writer;
+use Carbon\Carbon;
+use Illuminate\Http\Request;
+use Illuminate\Validation\Rule;
+use Inertia\Inertia;
+use Inertia\Response;
 use OpenSpout\Common\Entity\Row;
+use OpenSpout\Writer\XLSX\Writer;
+use Symfony\Component\HttpFoundation\BinaryFileResponse;
+use Throwable;
 
 class LaporanController extends Controller
 {
-    /**
-     * ═══════════════════════════════════════════════════════
-     *  INDEX — Halaman Laporan Warga
-     * ═══════════════════════════════════════════════════════
-     */
-    public function index()
-    {
-        $user = auth()->user();
-        $keluarga = $user->keluarga;
+    private const JENIS = [
+        'ALL' => 'Semua jenis iuran',
+        'IURAN_SAMPAH' => 'Iuran Sampah',
+        'SUMBANGAN' => 'Sumbangan',
+        'KEGIATAN_RT' => 'Kegiatan RT',
+        'KEBERSIHAN' => 'Kebersihan',
+        'DENDA' => 'Denda',
+    ];
 
-        if (!$keluarga) {
+    private const STATUS = [
+        'ALL' => 'Semua status',
+        'BELUM' => 'Belum Bayar',
+        'MENUNGGU_VERIFIKASI' => 'Menunggu Verifikasi',
+        'LUNAS' => 'Lunas',
+        'DITOLAK' => 'Ditolak',
+    ];
+
+    public function index(Request $request): Response
+    {
+        $filter = $this->filter($request);
+        $keluarga = $request->user()->keluarga;
+
+        if (! $keluarga) {
             return Inertia::render('Warga/Laporan/Index', [
                 'keluarga' => null,
                 'iuran_kk' => [],
@@ -38,80 +56,67 @@ class LaporanController extends Controller
             ]);
         }
 
-        $data = $this->buildData($keluarga);
-
-        return Inertia::render('Warga/Laporan/Index', $data);
+        return Inertia::render('Warga/Laporan/Index', [
+            ...$this->buildData($keluarga, $filter),
+            'filters' => $filter,
+            'opsi_jenis' => self::JENIS,
+            'opsi_status' => self::STATUS,
+        ]);
     }
 
-    /**
-     * ═══════════════════════════════════════════════════════
-     *  EXPORT PDF (download)
-     * ═══════════════════════════════════════════════════════
-     */
-    public function exportPdf()
+    public function exportPdf(Request $request): \Illuminate\Http\Response
     {
-        $user = auth()->user();
-        $keluarga = $user->keluarga;
-
-        if (!$keluarga) {
-            abort(404, 'Data keluarga belum tersedia');
-        }
-
-        $data = $this->buildData($keluarga);
+        $filter = $this->filter($request);
+        $keluarga = $this->keluargaLaporan($request);
+        $data = $this->buildData($keluarga, $filter);
         $data['pengaturan'] = Pengaturan::current();
 
-        $pdf = Pdf::loadView('laporan.warga', $data);
-        $pdf->setPaper('A4', 'portrait');
-
-        $filename = 'laporan-warga-' . str_replace(' ', '-', $keluarga->nama_kk) . '-' . now()->format('Y-m') . '.pdf';
-
-        return $pdf->download($filename);
+        return Pdf::loadView('laporan.warga', $data)->setPaper('A4', 'portrait')
+            ->download($this->namaFile($keluarga, $filter, 'pdf'))
+            ->header('Cache-Control', 'private, no-store');
     }
 
-    /**
-     * ═══════════════════════════════════════════════════════
-     *  CETAK (preview PDF di tab baru)
-     * ═══════════════════════════════════════════════════════
-     */
-    public function cetak()
+    public function cetak(Request $request): \Illuminate\Http\Response
     {
-        $user = auth()->user();
-        $keluarga = $user->keluarga;
-
-        if (!$keluarga) {
-            abort(404, 'Data keluarga belum tersedia');
-        }
-
-        $data = $this->buildData($keluarga);
+        $filter = $this->filter($request);
+        $keluarga = $this->keluargaLaporan($request);
+        $data = $this->buildData($keluarga, $filter);
         $data['pengaturan'] = Pengaturan::current();
 
-        $pdf = Pdf::loadView('laporan.warga', $data);
-        $pdf->setPaper('A4', 'portrait');
-
-        return $pdf->stream('laporan-warga-' . str_replace(' ', '-', $keluarga->nama_kk) . '-' . now()->format('Y-m') . '.pdf');
+        return Pdf::loadView('laporan.warga', $data)->setPaper('A4', 'portrait')
+            ->stream($this->namaFile($keluarga, $filter, 'pdf'))
+            ->header('Cache-Control', 'private, no-store');
     }
 
-    /**
-     * ═══════════════════════════════════════════════════════
-     *  EXPORT EXCEL (download .xlsx)
-     * ═══════════════════════════════════════════════════════
-     */
-    public function exportExcel()
+    public function exportExcel(Request $request): BinaryFileResponse
     {
-        $user = auth()->user();
-        $keluarga = $user->keluarga;
-
-        if (!$keluarga) {
-            abort(404, 'Data keluarga belum tersedia');
-        }
-
-        $data = $this->buildData($keluarga);
+        $filter = $this->filter($request);
+        $keluarga = $this->keluargaLaporan($request);
+        $data = $this->buildData($keluarga, $filter);
         $pengaturan = Pengaturan::current();
 
-        $filename = 'laporan-warga-' . str_replace(' ', '-', $keluarga->nama_kk) . '-' . now()->format('Y-m') . '.xlsx';
-        $tempFile = tempnam(sys_get_temp_dir(), 'laporan') . '.xlsx';
+        $filename = $this->namaFile($keluarga, $filter, 'xlsx');
+        $tempFile = tempnam(sys_get_temp_dir(), 'laporan');
+        abort_unless($tempFile, 500);
 
-        $writer = new Writer();
+        try {
+            $this->tulisExcel($tempFile, $data, $keluarga, $pengaturan);
+        } catch (Throwable $error) {
+            unlink($tempFile);
+
+            throw $error;
+        }
+
+        return response()->download($tempFile, $filename, [
+            'Content-Type' => 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+            'Cache-Control' => 'private, no-store',
+        ])->deleteFileAfterSend();
+    }
+
+    /** @param array<string, mixed> $data */
+    private function tulisExcel(string $tempFile, array $data, Keluarga $keluarga, Pengaturan $pengaturan): void
+    {
+        $writer = new Writer;
         $writer->openToFile($tempFile);
 
         // ─── HEADER ───
@@ -121,6 +126,9 @@ class LaporanController extends Controller
         $writer->addRow(Row::fromValues(['NIK KK', $keluarga->nik_kk]));
         $writer->addRow(Row::fromValues(['Alamat', $keluarga->alamatLengkap()]));
         $writer->addRow(Row::fromValues(['Tipe Keluarga', $keluarga->tipe_keluarga === 'RUMAH_KOS' ? 'Rumah Kos' : 'Keluarga']));
+        $writer->addRow(Row::fromValues(['Periode', $data['label_filter']['periode']]));
+        $writer->addRow(Row::fromValues(['Jenis iuran', $data['label_filter']['jenis']]));
+        $writer->addRow(Row::fromValues(['Status pembayaran', $data['label_filter']['status']]));
         $writer->addRow(Row::fromValues(['Dicetak', now()->format('d/m/Y H:i')]));
         $writer->addRow(Row::fromValues([]));
 
@@ -142,7 +150,7 @@ class LaporanController extends Controller
                 $iuran['nama_lengkap'],
                 $iuran['jumlah'],
                 $iuran['metode'] ?? '-',
-                $iuran['status'],
+                self::STATUS[$iuran['status']] ?? $iuran['status'],
                 $iuran['tgl_bayar'] ?? '-',
             ]));
         }
@@ -161,7 +169,7 @@ class LaporanController extends Controller
                 $s['poin'],
             ]));
         }
-        
+
         $writer->addRow(Row::fromValues([]));
         $writer->addRow(Row::fromValues([]));
 
@@ -173,19 +181,47 @@ class LaporanController extends Controller
         $writer->addRow(Row::fromValues(['Kode C', 'Paguyuban (Pengelola tingkat pusat / kecamatan)']));
 
         $writer->close();
-
-        return response()->download($tempFile, $filename)->deleteFileAfterSend(true);
     }
 
-    /**
-     * ═══════════════════════════════════════════════════════
-     *  HELPER — Bangun data laporan (dipakai index/pdf/excel/cetak)
-     * ═══════════════════════════════════════════════════════
-     */
-    private function buildData($keluarga): array
+    /** @return array{bulan: string, jenis: string, status: string} */
+    private function filter(Request $request): array
     {
-        // Riwayat Iuran KK
-        $iuranKK = Iuran::where('keluarga_id', $keluarga->id)
+        $filter = $request->validate([
+            'bulan' => 'nullable|date_format:Y-m',
+            'jenis' => ['nullable', Rule::in(array_keys(self::JENIS))],
+            'status' => ['nullable', Rule::in(array_keys(self::STATUS))],
+        ]);
+
+        return ['bulan' => $filter['bulan'] ?? '', 'jenis' => $filter['jenis'] ?? 'ALL', 'status' => $filter['status'] ?? 'ALL'];
+    }
+
+    private function keluargaLaporan(Request $request): Keluarga
+    {
+        $keluarga = $request->user()->keluarga;
+        abort_unless($keluarga, 404, 'Data keluarga belum tersedia');
+
+        return $keluarga;
+    }
+
+    /** @param array{bulan: string, jenis: string, status: string} $filter */
+    private function namaFile(Keluarga $keluarga, array $filter, string $format): string
+    {
+        return 'laporan-warga-'.str_replace(' ', '-', $keluarga->nama_kk).'-'.($filter['bulan'] ?: now()->format('Y-m')).'.'.$format;
+    }
+
+    /** @param array{bulan: string, jenis: string, status: string} $filter */
+    private function buildData(Keluarga $keluarga, array $filter): array
+    {
+        $bulan = $filter['bulan'] === '' ? null : Carbon::parse($filter['bulan'].'-01')->startOfMonth();
+        $batas = $bulan?->copy()->addMonth();
+        $iuran = Iuran::where('keluarga_id', $keluarga->id)
+            ->when($bulan, fn ($query) => $query->where('bulan', '>=', $bulan->toDateString())->where('bulan', '<', $batas->toDateString()))
+            ->when($filter['jenis'] !== 'ALL', fn ($query) => $query->where('jenis', $filter['jenis']))
+            ->when($filter['status'] !== 'ALL', fn ($query) => $query->where('status', $filter['status']));
+        $setoran = SetoranSampah::where('keluarga_id', $keluarga->id)
+            ->when($bulan, fn ($query) => $query->where('tgl_setor', '>=', $bulan)->where('tgl_setor', '<', $batas));
+
+        $iuranKK = (clone $iuran)
             ->orderByDesc('bulan')
             ->orderByDesc('created_at')
             ->limit(30)
@@ -195,7 +231,7 @@ class LaporanController extends Controller
                 'jenis' => $i->jenis,
                 'nama_lengkap' => $i->namaLengkap(),
                 'icon_jenis' => $i->iconJenis(),
-                'bulan_label' => $i->bulan->translatedFormat('F Y'),
+                'bulan_label' => $i->bulan->locale('id')->translatedFormat('F Y'),
                 'jumlah' => (float) $i->jumlah,
                 'status' => $i->status,
                 'metode' => $i->metode,
@@ -204,7 +240,7 @@ class LaporanController extends Controller
             ->values();
 
         // Riwayat Setoran Sampah KK
-        $setoranKK = SetoranSampah::where('keluarga_id', $keluarga->id)
+        $setoranKK = (clone $setoran)
             ->with('penyetor')
             ->orderByDesc('tgl_setor')
             ->limit(30)
@@ -220,10 +256,10 @@ class LaporanController extends Controller
             ->values();
 
         // Statistik
-        $totalPoinKK = SetoranSampah::where('keluarga_id', $keluarga->id)->sum('poin_didapat');
-        $totalSampahKK = SetoranSampah::where('keluarga_id', $keluarga->id)->sum('berat_kg');
-        $totalLunasKK = Iuran::where('keluarga_id', $keluarga->id)->where('status', 'LUNAS')->sum('jumlah');
-        $totalBelumKK = Iuran::where('keluarga_id', $keluarga->id)->whereIn('status', ['BELUM', 'MENUNGGU_VERIFIKASI'])->sum('jumlah');
+        $totalPoinKK = (clone $setoran)->sum('poin_didapat');
+        $totalSampahKK = (clone $setoran)->sum('berat_kg');
+        $totalLunasKK = (clone $iuran)->where('status', 'LUNAS')->sum('jumlah');
+        $totalBelumKK = (clone $iuran)->whereIn('status', ['BELUM', 'MENUNGGU_VERIFIKASI', 'DITOLAK'])->sum('jumlah');
 
         return [
             'keluarga' => [
@@ -233,6 +269,12 @@ class LaporanController extends Controller
                 'tipe_keluarga' => $keluarga->tipe_keluarga,
                 'alamat_lengkap' => $keluarga->alamatLengkap(),
             ],
+            'label_filter' => [
+                'periode' => $bulan?->locale('id')->translatedFormat('F Y') ?? 'Semua bulan',
+                'jenis' => self::JENIS[$filter['jenis']],
+                'status' => self::STATUS[$filter['status']],
+            ],
+            'label_status' => self::STATUS,
             'iuran_kk' => $iuranKK,
             'setoran_kk' => $setoranKK,
             'statistik' => [

@@ -3,14 +3,12 @@
 namespace App\Http\Controllers\Auth;
 
 use App\Http\Controllers\Controller;
+use App\Models\User;
+use App\Services\TagihanService;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
-use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\RateLimiter;
 use Inertia\Inertia;
-use App\Models\User;
-use App\Models\AnggotaKeluarga;
-use App\Services\TagihanService;
 
 class LoginController extends Controller
 {
@@ -40,11 +38,12 @@ class LoginController extends Controller
         ]);
 
         $identifier = trim($credentials['identifier']);
-        $key = 'login:' . $identifier;
+        $key = 'login:'.$identifier;
 
         // Rate limit: max 5x per 15 menit
         if (RateLimiter::tooManyAttempts($key, 5)) {
             $seconds = RateLimiter::availableIn($key);
+
             return back()->withErrors([
                 'identifier' => "Terlalu banyak percobaan. Coba lagi dalam {$seconds} detik.",
             ]);
@@ -53,8 +52,9 @@ class LoginController extends Controller
         // ⭐ Cari user (NIK, No HP, atau Email)
         $user = $this->findUserByIdentifier($identifier);
 
-        if (!$user) {
+        if (! $user) {
             RateLimiter::hit($key, 900);
+
             return back()->withErrors([
                 'identifier' => 'NIK / No HP / Email atau password salah.',
             ])->withInput();
@@ -63,6 +63,7 @@ class LoginController extends Controller
         // Cek lockout
         if ($user->locked_until && $user->locked_until->isFuture()) {
             $sisa = now()->diffInMinutes($user->locked_until);
+
             return back()->withErrors([
                 'identifier' => "Akun terkunci. Coba lagi dalam {$sisa} menit.",
             ]);
@@ -94,7 +95,7 @@ class LoginController extends Controller
             // Auto-generate tagihan bulan ini untuk warga
             if ($user->role === 'warga' && $user->keluarga) {
                 try {
-                    $tagihanService = new TagihanService();
+                    $tagihanService = new TagihanService;
                     $tagihanService->pastikanTagihanBulanIni($user->keluarga);
                 } catch (\Throwable $e) {
                     // Skip kalau error
@@ -103,13 +104,13 @@ class LoginController extends Controller
 
             // ⭐ REDIRECT BERDASARKAN ROLE
             return match ($user->role) {
-                'paguyuban'    => redirect()->intended('/admin/dashboard'),
-                'admin'        => redirect()->intended('/bendahara/dashboard'),
-                'bendahara'    => redirect()->intended('/bendahara/dashboard'),
-                'sekretaris'   => redirect()->intended('/bendahara/dashboard'),
+                'paguyuban' => redirect()->intended('/admin/dashboard'),
+                'admin' => redirect()->intended('/bendahara/dashboard'),
+                'bendahara' => redirect()->intended('/bendahara/dashboard'),
+                'sekretaris' => redirect()->intended('/bendahara/dashboard'),
                 'petugas_cash' => redirect()->intended('/bendahara/dashboard'),
-                'warga'        => redirect()->intended('/warga/dashboard'),
-                default        => redirect('/'),
+                'warga' => redirect()->intended('/warga/dashboard'),
+                default => redirect('/'),
             };
         }
 
@@ -133,6 +134,7 @@ class LoginController extends Controller
         Auth::logout();
         $request->session()->invalidate();
         $request->session()->regenerateToken();
+
         return redirect('/login');
     }
 
@@ -142,56 +144,6 @@ class LoginController extends Controller
     public function showForgotForm()
     {
         return Inertia::render('Auth/ForgotPassword');
-    }
-
-    /**
-     * Reset password otomatis
-     */
-    public function resetPassword(Request $request)
-    {
-        $request->validate([
-            'identifier' => 'required|string',
-        ], [
-            'identifier.required' => 'Masukkan NIK, No HP, atau Email',
-        ]);
-
-        $identifier = trim($request->input('identifier'));
-
-        $user = $this->findUserByIdentifier($identifier);
-
-        if (!$user) {
-            return back()->withErrors([
-                'identifier' => 'NIK / No HP / Email tidak terdaftar di sistem. Hubungi Ketua RT.',
-            ])->withInput();
-        }
-
-        if ($user->status !== 'AKTIF') {
-            return back()->withErrors([
-                'identifier' => 'Akun tidak aktif. Hubungi pengurus.',
-            ]);
-        }
-
-        $passwordBaru = $this->generatePassword();
-
-        $user->password = Hash::make($passwordBaru);
-        $user->failed_attempts = 0;
-        $user->locked_until = null;
-        $user->save();
-
-        session()->flash('password_baru', $passwordBaru);
-        session()->flash('nama_user', $user->nama);
-
-        if ($user->no_hp) {
-            $noHpFormat = preg_replace('/^0/', '62', $user->no_hp);
-            $pesan = "🔑 *Reset Password OPBM*\n\n"
-                . "Halo {$user->nama},\n\n"
-                . "Password baru Anda: *{$passwordBaru}*\n\n"
-                . "Segera login dan ganti password di menu Profil.\n\n"
-                . "_Pesan otomatis dari sistem OPBM_";
-            session()->flash('wa_link', 'https://wa.me/' . $noHpFormat . '?text=' . urlencode($pesan));
-        }
-
-        return back()->with('success', 'Password baru berhasil dibuat!');
     }
 
     /**
@@ -216,18 +168,5 @@ class LoginController extends Controller
 
         // 3. Cek No HP (default)
         return User::where('no_hp', $identifier)->with('anggota.keluarga')->first();
-    }
-
-    /**
-     * Generate password random 8 karakter
-     */
-    private function generatePassword(int $length = 8): string
-    {
-        $chars = 'ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnpqrstuvwxyz23456789';
-        $password = '';
-        for ($i = 0; $i < $length; $i++) {
-            $password .= $chars[random_int(0, strlen($chars) - 1)];
-        }
-        return $password;
     }
 }

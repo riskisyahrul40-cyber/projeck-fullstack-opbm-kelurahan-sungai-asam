@@ -1,3 +1,4 @@
+import Pilihan from '@/Components/Pilihan';
 import AppLayout from '@/Layouts/AppLayout';
 import { Head, Link, useForm } from '@inertiajs/react';
 
@@ -168,18 +169,15 @@ export default function KeluargaEdit({ keluarga }) {
 
                             {/* Status Keluarga */}
                             <div className="md:col-span-2">
-                                <label className="block text-xs font-bold text-emerald-950/70 uppercase tracking-wider mb-2">
-                                    Status *
-                                </label>
-                                <select
+                                <Pilihan
+                                    label="Status *"
                                     value={data.status}
-                                    onChange={(e) => setData('status', e.target.value)}
-                                    className="w-full px-4 py-3 border border-emerald-950/15 rounded-2xl focus:border-emerald-600 outline-none bg-emerald-50/30 focus:bg-white transition-colors font-bold text-sm text-emerald-950 cursor-pointer"
+                                    onChange={(nilai) => setData('status', nilai)}
                                 >
                                     <option value="AKTIF">AKTIF (Tinggal / Beroperasi di RT)</option>
                                     <option value="NONAKTIF">NONAKTIF</option>
                                     <option value="PINDAH">PINDAH (Keluar RT)</option>
-                                </select>
+                                </Pilihan>
                                 {errors.status && (
                                     <p className="mt-1.5 text-xs text-rose-900 font-bold">{errors.status}</p>
                                 )}

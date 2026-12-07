@@ -1,9 +1,10 @@
 import AppLayout from '@/Layouts/AppLayout';
-import { Head, Link, useForm, usePage } from '@inertiajs/react';
+import StatusSetoran from '@/Components/StatusSetoran';
+import { rupiahSetoran } from '@/Components/TabelSetoranRt';
+import { Head, Link, useForm } from '@inertiajs/react';
 import { useState } from 'react';
 
 export default function AdminRtShow({ rt }) {
-    const { flash } = usePage().props;
     const [showReset, setShowReset] = useState(false);
     const [copiedText, setCopiedText] = useState('');
 
@@ -42,12 +43,6 @@ export default function AdminRtShow({ rt }) {
             <div className="space-y-6 max-w-5xl mx-auto pb-12 text-emerald-950 font-sans antialiased">
 
                 {/* Flash Messages */}
-                {flash?.success && (
-                    <div className="bg-emerald-50 border border-emerald-200 p-4 rounded-2xl text-emerald-950 font-bold text-sm flex items-center gap-3 shadow-xs">
-                        <span className="w-2.5 h-2.5 rounded-full bg-emerald-600 shrink-0" />
-                        <span>{flash.success}</span>
-                    </div>
-                )}
 
                 {copiedText && (
                     <div className="bg-emerald-950 text-white px-4 py-2.5 rounded-full text-xs font-bold inline-flex items-center gap-2 shadow-md">
@@ -336,33 +331,32 @@ export default function AdminRtShow({ rt }) {
                                 Riwayat Setoran {rt.nama_rt}
                             </h2>
                             <p className="text-xs text-emerald-950/60 mt-0.5">
-                                Catatan setoran bulanan RT ke paguyuban
+                                Hingga 12 setoran bulanan terakhir
                             </p>
                         </div>
 
                         <div className="overflow-x-auto">
-                            <table className="w-full text-sm text-left min-w-[540px]">
-                                <thead className="bg-white border-b border-emerald-950/10 text-emerald-950/60">
-                                    <tr>
-                                        <th className="px-6 py-3.5 text-[11px] font-bold uppercase tracking-wider">Periode</th>
-                                        <th className="px-6 py-3.5 text-[11px] font-bold uppercase tracking-wider">Tanggal Setor</th>
-                                        <th className="px-6 py-3.5 text-[11px] font-bold uppercase tracking-wider text-right">Nominal</th>
-                                        <th className="px-6 py-3.5 text-[11px] font-bold uppercase tracking-wider text-center">Status</th>
+                            <table role="table" className="opbm-tabel-kartu w-full text-sm text-left min-w-[540px]">
+                                <thead role="rowgroup" className="bg-white border-b border-emerald-950/10 text-emerald-950/60">
+                                    <tr role="row">
+                                        <th role="columnheader" className="px-6 py-3.5 text-[11px] font-bold uppercase tracking-wider">Periode</th>
+                                        <th role="columnheader" className="px-6 py-3.5 text-[11px] font-bold uppercase tracking-wider">Waktu Setor (WIB)</th>
+                                        <th role="columnheader" className="px-6 py-3.5 text-[11px] font-bold uppercase tracking-wider text-right">Diajukan</th>
+                                        <th role="columnheader" className="px-6 py-3.5 text-[11px] font-bold uppercase tracking-wider text-right">Diterima</th>
+                                        <th role="columnheader" className="px-6 py-3.5 text-[11px] font-bold uppercase tracking-wider text-center">Status</th>
                                     </tr>
                                 </thead>
-                                <tbody className="divide-y divide-emerald-950/10">
-                                    {riwayatSetoran.map((s, idx) => (
-                                        <tr key={s.id || idx} className="hover:bg-emerald-50/40 transition-colors">
-                                            <td className="px-6 py-3.5 font-bold text-emerald-950">{s.bulan_label || s.bulan || '-'}</td>
-                                            <td className="px-6 py-3.5 font-mono text-xs text-emerald-950/70">{s.tgl_setor || '-'}</td>
-                                            <td className="px-6 py-3.5 text-right font-extrabold font-mono text-emerald-700 tabular-nums">
-                                                {rupiah(s.total_disetor ?? s.jumlah)}
+                                <tbody role="rowgroup" className="divide-y divide-emerald-950/10">
+                                    {riwayatSetoran.map((s) => (
+                                        <tr role="row" key={s.id} className="hover:bg-emerald-50/40 transition-colors">
+                                            <td role="cell" data-kolom="Periode" className="px-6 py-3.5 font-bold text-emerald-950"><Link href={'/admin/setoran/' + s.id} className="hover:underline">{s.bulan_label}</Link></td>
+                                            <td role="cell" data-kolom="Waktu Setor (WIB)" className="px-6 py-3.5 font-mono text-xs text-emerald-950/70">{s.tgl_setor || '-'}</td>
+                                            <td role="cell" data-kolom="Diajukan" className="px-6 py-3.5 text-right font-extrabold font-mono text-emerald-700 tabular-nums">
+                                                {rupiahSetoran(s.total_disetor)}
                                             </td>
-                                            <td className="px-6 py-3.5 text-center">
-                                                <span className="inline-flex items-center gap-1.5 text-[11px] font-bold px-3 py-1 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200">
-                                                    <span className="w-1.5 h-1.5 rounded-full bg-emerald-600" />
-                                                    {s.status || '-'}
-                                                </span>
+                                            <td role="cell" data-kolom="Diterima" className="px-6 py-3.5 text-right font-extrabold font-mono text-emerald-700 tabular-nums">{rupiahSetoran(s.nominal_diterima)}</td>
+                                            <td role="cell" data-kolom="Status" className="px-6 py-3.5 text-center">
+                                                <StatusSetoran status={s.status} />
                                             </td>
                                         </tr>
                                     ))}
@@ -406,7 +400,7 @@ export default function AdminRtShow({ rt }) {
 
             {/* ═══ MODAL RESET PASSWORD (HIJAU & PUTIH) ═══ */}
             {showReset && (
-                <div className="fixed inset-0 z-50 bg-emerald-950/60 backdrop-blur-xs flex items-center justify-center p-4">
+                <div className="opbm-dialog fixed inset-0 z-50 bg-emerald-950/60 backdrop-blur-xs flex items-center justify-center p-4">
                     <div className="bg-white rounded-3xl shadow-2xl max-w-md w-full p-6 border border-emerald-950/10 text-emerald-950">
                         <div className="w-12 h-12 rounded-2xl bg-emerald-600 text-white flex items-center justify-center mx-auto mb-4 font-black text-base">
                             PW

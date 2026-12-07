@@ -4,124 +4,100 @@ namespace App\Http\Controllers\Admin;
 
 use App\Http\Controllers\Controller;
 use App\Models\Rt;
-use App\Models\SetoranRt;
-use App\Models\Keluarga;
-use App\Models\AnggotaKeluarga;
+use App\Services\LaporanSpreadsheet;
+use App\Services\RingkasanPaguyuban;
 use Barryvdh\DomPDF\Facade\Pdf;
 use Carbon\Carbon;
 use Illuminate\Http\Request;
+use Illuminate\Validation\Rule;
 use Inertia\Inertia;
+use Inertia\Response;
+use Symfony\Component\HttpFoundation\BinaryFileResponse;
 
 class LaporanController extends Controller
 {
-    public function index(Request $request)
+    public function index(Request $request, RingkasanPaguyuban $laporan): Response
     {
-        $bulan = $request->input('bulan', now()->format('Y-m'));
-        $rtId = $request->input('rt_id');
-        $status = $request->input('status', 'ALL');
-
-        $summary = $this->getSummary($bulan, $rtId, $status);
+        $filter = $this->filter($request);
 
         return Inertia::render('Admin/Laporan/Index', [
-            'summary' => $summary,
-            'rts' => Rt::where('status', 'AKTIF')->select('id', 'nama_rt')->get(),
-            'filters' => [
-                'bulan' => $bulan,
-                'rt_id' => $rtId,
-                'status' => $status,
-            ],
+            'summary' => $this->ringkasan($laporan, $filter),
+            'rts' => Rt::orderBy('kode_rt')->get(['id', 'nama_rt']),
+            'filters' => $filter,
+            'status_labels' => RingkasanPaguyuban::STATUS,
         ]);
     }
 
-    public function exportPdf(Request $request)
+    public function exportPdf(Request $request, RingkasanPaguyuban $laporan): \Illuminate\Http\Response
     {
-        $bulan = $request->input('bulan', now()->format('Y-m'));
-        $rtId = $request->input('rt_id');
-        $status = $request->input('status', 'ALL');
+        $filter = $this->filter($request);
+        $summary = $this->ringkasan($laporan, $filter);
 
-        $summary = $this->getSummary($bulan, $rtId, $status);
-
-        $pdf = Pdf::loadView('pdf.laporan_global_paguyuban', compact('summary', 'bulan'))
-            ->setPaper('a4', 'portrait');
-
-        return $pdf->download('Laporan_Global_Paguyuban_' . $bulan . '.pdf');
+        return Pdf::loadView('pdf.laporan_global_paguyuban', [
+            'summary' => $summary,
+            'statusLabels' => RingkasanPaguyuban::STATUS,
+            'tandaTangan' => $this->tandaTangan($request),
+        ])->setPaper('a4', 'portrait')->download('Laporan_Global_Paguyuban_'.$filter['bulan'].'.pdf')
+            ->header('Cache-Control', 'private, no-store');
     }
 
-    public function exportExcel(Request $request)
+    public function exportExcel(Request $request, RingkasanPaguyuban $laporan): BinaryFileResponse
     {
-        $bulan = $request->input('bulan', now()->format('Y-m'));
-        $rtId = $request->input('rt_id');
-        $status = $request->input('status', 'ALL');
+        $filter = $this->filter($request);
+        $summary = $this->ringkasan($laporan, $filter);
 
-        $summary = $this->getSummary($bulan, $rtId, $status);
-
-        $filename = 'Laporan_Global_Paguyuban_' . $bulan . '.xls';
-
-        header("Content-Type: application/vnd.ms-excel");
-        header("Content-Disposition: attachment; filename=\"$filename\"");
-        header("Pragma: no-cache");
-        header("Expires: 0");
-
-        return view('pdf.laporan_global_excel', compact('summary', 'bulan'));
+        return LaporanSpreadsheet::unduh(
+            'Laporan_Global_Paguyuban_'.$filter['bulan'].'.xlsx',
+            'Laporan Global Paguyuban',
+            'Paguyuban OPBM Kota Jambi',
+            ['Periode' => $summary['bulan_label'], 'Cakupan' => $summary['rt_label'].' · '.$summary['status_label']],
+            [9, 27, 29, 21, 21, 21, 24, 24],
+            function (LaporanSpreadsheet $sheet) use ($summary): void {
+                $sheet->baris(['Total RT', 'KK / Unit', 'Warga', 'Setoran diterima'], 'kepala');
+                $sheet->baris([$summary['total_rt'], $summary['total_kk'], $summary['total_warga'], $summary['total_setoran']], 'jumlah', [3]);
+                $sheet->baris([], 'jeda');
+                $sheet->baris(['No.', 'RT', 'Ketua RT', 'Pengajuan', 'Diterima', 'Selisih', 'Status', 'Waktu setor (WIB)'], 'kepala');
+                foreach ($summary['rts'] as $index => $rt) {
+                    $sheet->baris([
+                        $index + 1, $rt['nama_rt'], $rt['ketua'], $rt['total_disetor'], $rt['nominal_diterima'],
+                        $rt['selisih'], RingkasanPaguyuban::STATUS[$rt['status']], $rt['tgl_setor'],
+                    ], kolomRupiah: [3, 4, 5]);
+                }
+                if ($summary['rts']->isEmpty()) {
+                    $sheet->baris(['', 'Tidak ada RT yang sesuai dengan filter laporan.']);
+                }
+            },
+            $this->tandaTangan($request),
+            logo: true,
+        );
     }
 
-    private function getSummary($bulan, $rtId = null, $statusFilter = 'ALL')
+    /** @return array{mengetahui: string, nama_mengetahui: ?string, penyusun: string, nama_penyusun: ?string} */
+    private function tandaTangan(Request $request): array
     {
-        $tgl = Carbon::parse($bulan . '-01');
-
-        // 1. Filter RT terlebih dahulu
-        $queryRt = Rt::with('ketua')->where('status', 'AKTIF');
-        if ($rtId) {
-            $queryRt->where('id', $rtId);
-        }
-        $rtsData = $queryRt->orderBy('nama_rt')->get();
-
-        // 2. Hitung statistik berdasarkan RT yang terpilih
-        $totalRt = $rtsData->count();
-        
-        $totalKk = Keluarga::whereIn('rt_id', $rtsData->pluck('id'))
-            ->where('status', 'AKTIF')
-            ->count();
-            
-        $totalWarga = AnggotaKeluarga::whereHas('keluarga', function($q) use ($rtsData) {
-            $q->whereIn('rt_id', $rtsData->pluck('id'));
-        })->where('status', 'AKTIF')->count();
-
-        $totalSetoran = SetoranRt::whereIn('rt_id', $rtsData->pluck('id'))
-            ->whereYear('bulan', $tgl->year)
-            ->whereMonth('bulan', $tgl->month)
-            ->where('status', 'DITERIMA')
-            ->sum('total_disetor');
-
-        // 3. Rincian per RT
-        $rts = $rtsData->map(function ($rt) use ($tgl) {
-            $setoran = SetoranRt::where('rt_id', $rt->id)
-                ->whereYear('bulan', $tgl->year)
-                ->whereMonth('bulan', $tgl->month)
-                ->first();
-
-            return [
-                'id' => $rt->id,
-                'nama_rt' => $rt->nama_rt,
-                'ketua' => $rt->ketua?->nama ?? '-',
-                'total_disetor' => $setoran ? (float) $setoran->total_disetor : 0,
-                'status' => $setoran ? $setoran->status : 'BELUM_SETOR',
-                'tgl_setor' => $setoran && $setoran->tgl_setor ? $setoran->tgl_setor->format('d/m/Y H:i') : '-',
-            ];
-        });
-
-        // 4. Filter Status jika dipilih
-        if ($statusFilter && $statusFilter !== 'ALL') {
-            $rts = $rts->where('status', $statusFilter)->values();
-        }
-
         return [
-            'total_rt' => $rts->count(), // Total RT menyesuaikan filter
-            'total_kk' => $totalKk,
-            'total_warga' => $totalWarga,
-            'total_setoran' => (float) $totalSetoran,
-            'rts' => $rts,
-            'bulan_label' => $tgl->translatedFormat('F Y'),
+            'mengetahui' => 'Ketua Paguyuban',
+            'nama_mengetahui' => null,
+            'penyusun' => 'Administrator Paguyuban',
+            'nama_penyusun' => $request->user()->nama,
         ];
+    }
+
+    /** @return array{bulan: string, rt_id: ?string, status: string} */
+    private function filter(Request $request): array
+    {
+        $data = $request->validate([
+            'bulan' => 'nullable|date_format:Y-m',
+            'rt_id' => 'nullable|uuid|exists:rt,id',
+            'status' => ['nullable', Rule::in(array_keys(RingkasanPaguyuban::STATUS))],
+        ]);
+
+        return ['bulan' => $data['bulan'] ?? now()->format('Y-m'), 'rt_id' => $data['rt_id'] ?? null, 'status' => $data['status'] ?? 'ALL'];
+    }
+
+    /** @param array{bulan: string, rt_id: ?string, status: string} $filter */
+    private function ringkasan(RingkasanPaguyuban $laporan, array $filter): array
+    {
+        return $laporan->buat(Carbon::parse($filter['bulan'].'-01'), $filter['rt_id'], $filter['status']);
     }
 }

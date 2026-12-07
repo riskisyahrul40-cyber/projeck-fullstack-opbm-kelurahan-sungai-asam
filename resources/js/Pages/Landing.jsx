@@ -2,7 +2,13 @@ import { Head, Link } from '@inertiajs/react';
 import { useEffect, useState, useRef } from 'react';
 import { motion, AnimatePresence, useScroll, useTransform, useSpring } from 'framer-motion';
 
-export default function Landing({ pengaturan, statistik }) {
+const layananWarga = [
+    { judul: 'Cek Tagihan', isi: 'Lihat iuran, nominal, dan status pembayaran keluarga Anda.' },
+    { judul: 'Unduh Kuitansi', isi: 'Ambil kuitansi dari Riwayat Pembayaran setelah tagihan berstatus Lunas.' },
+    { judul: 'Kirim Pengaduan', isi: 'Laporkan kendala penjemputan atau pembayaran dan pantau tindak lanjut dari pengurus RT.' },
+];
+
+export default function Landing({ pengaturan, statistik, jadwal = [] }) {
     const [scrolled, setScrolled] = useState(false);
     const [mobileMenu, setMobileMenu] = useState(false);
     const [faqOpen, setFaqOpen] = useState(0);
@@ -207,7 +213,7 @@ export default function Landing({ pengaturan, statistik }) {
                 {/* ═══ FULL-BLEED PHOTO HERO SECTION (APPLE KEYNOTE STYLE) ═══ */}
                 <section
                     ref={heroRef}
-                    className="relative min-h-[92vh] md:min-h-screen flex items-center justify-center overflow-hidden bg-emerald-950 pt-24 pb-20"
+                    className="relative flex items-center justify-center overflow-hidden bg-emerald-950 pt-28 pb-24 sm:min-h-[min(78svh,46rem)] md:pt-32"
                 >
                     {/* Background Foto Full-Bleed dengan Zoom-Out Entrance & Scroll Parallax */}
                     <motion.div
@@ -244,14 +250,14 @@ export default function Landing({ pengaturan, statistik }) {
                             className="inline-flex items-center gap-2.5 px-4 py-1.5 rounded-full bg-white/10 backdrop-blur-xl border border-white/25 text-emerald-200 text-xs md:text-sm font-semibold tracking-wide mb-7"
                         >
                             <span className="w-2 h-2 rounded-full bg-emerald-400 animate-pulse" />
-                            Program Pemerintah Kota Jambi · {wilayah}
+                            Sungai Asam {wilayah} · Kota Jambi
                         </motion.div>
 
                         <motion.h1
                             initial={{ opacity: 0, y: 28 }}
                             animate={{ opacity: 1, y: 0 }}
                             transition={{ duration: 0.95, delay: 0.28, ease: appleEase }}
-                            className="text-5xl sm:text-6xl md:text-7xl lg:text-[5.25rem] font-extrabold text-white tracking-[-0.03em] leading-[1.06]"
+                            className="text-4xl sm:text-6xl md:text-7xl lg:text-[5.25rem] font-extrabold text-white tracking-[-0.03em] leading-[1.06]"
                         >
                             Sampah Dijemput,
                             <br />
@@ -273,13 +279,13 @@ export default function Landing({ pengaturan, statistik }) {
                             initial={{ opacity: 0, y: 20 }}
                             animate={{ opacity: 1, y: 0 }}
                             transition={{ duration: 0.9, delay: 0.56, ease: appleEase }}
-                            className="flex flex-col sm:flex-row items-center justify-center gap-4 mt-9 md:mt-11"
+                            className="mt-7 flex flex-col items-center justify-center gap-3 sm:flex-row md:mt-8"
                         >
                             <Link
                                 href="/register"
                                 className="group w-full sm:w-auto px-8 py-4 rounded-full font-semibold text-sm md:text-base text-emerald-950 bg-white hover:bg-emerald-50 shadow-2xl shadow-emerald-950/40 transition-all duration-300 hover:scale-[1.02] flex items-center justify-center gap-2"
                             >
-                                <span>Mulai Bergabung</span>
+                                <span>Daftar Akun Warga</span>
                                 <svg className="w-4 h-4 text-emerald-600 group-hover:translate-x-1 transition-transform" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                                     <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2.5} d="M9 5l7 7-7 7" />
                                 </svg>
@@ -289,37 +295,26 @@ export default function Landing({ pengaturan, statistik }) {
                                 href="/login"
                                 className="w-full sm:w-auto px-8 py-4 rounded-full font-semibold text-sm md:text-base text-white bg-white/10 hover:bg-white/20 backdrop-blur-xl border border-white/25 transition-all duration-300 flex items-center justify-center"
                             >
-                                Sudah Punya Akun
+                                Masuk
                             </Link>
                         </motion.div>
-                    </motion.div>
-
-                    {/* Indikator Scroll Minimalis di Bawah Hero */}
-                    <motion.div
-                        initial={{ opacity: 0 }}
-                        animate={{ opacity: 1 }}
-                        transition={{ delay: 1.1, duration: 0.8 }}
-                        className="absolute bottom-7 left-1/2 -translate-x-1/2 z-10 flex flex-col items-center gap-2 text-white/70"
-                    >
-                        <span className="text-[10px] font-semibold uppercase tracking-[0.25em]">Gulir</span>
-                        <motion.div
-                            animate={{ y: [0, 6, 0] }}
-                            transition={{ duration: 1.8, repeat: Infinity, ease: 'easeInOut' }}
-                            className="w-px h-6 bg-gradient-to-b from-white/80 to-transparent"
-                        />
+                        <p className="mt-4 text-sm text-white/90">Pastikan NIK Anda sudah didaftarkan oleh pengurus RT.</p>
+                        <Link href="/help#hubungi-bantuan" className="mt-1 inline-flex min-h-11 items-center text-sm font-semibold text-emerald-200 underline underline-offset-4 hover:text-white">
+                            Hubungi Pengurus RT
+                        </Link>
                     </motion.div>
                 </section>
 
                 {/* ═══ STATISTIK REAL-TIME (APPLE METRIC STRIP) ═══ */}
-                <section className="relative z-20 max-w-6xl mx-auto px-5 md:px-8 -mt-12 md:-mt-16">
+                <section className="relative z-20 max-w-3xl mx-auto px-5 md:px-8 -mt-12 md:-mt-16">
                     <motion.div
                         variants={staggerContainer}
                         initial="hidden"
                         whileInView="visible"
                         viewport={{ once: true, amount: 0.2 }}
-                        className="bg-white/95 backdrop-blur-2xl rounded-[2rem] shadow-xl shadow-emerald-950/10 border border-emerald-950/10 p-7 md:p-11"
+                        className="bg-white/95 backdrop-blur-2xl rounded-[2rem] shadow-xl shadow-emerald-950/10 border border-emerald-950/10 px-3 py-6 sm:p-8 md:p-11"
                     >
-                        <div className="grid grid-cols-2 md:grid-cols-4 gap-8 md:gap-6 md:divide-x divide-emerald-950/10 text-center">
+                        <div className="grid grid-cols-2 divide-x divide-emerald-950/10 text-center">
                             <motion.div variants={fadeUpApple} className="px-2">
                                 <p className="text-3xl sm:text-4xl md:text-5xl font-bold text-emerald-600 tracking-tight tabular-nums">
                                     {formatNumber(statistik?.total_kk)}
@@ -338,30 +333,31 @@ export default function Landing({ pengaturan, statistik }) {
                                 </p>
                             </motion.div>
 
-                            <motion.div variants={fadeUpApple} className="px-2">
-                                <p className="text-3xl sm:text-4xl md:text-5xl font-bold text-emerald-600 tracking-tight tabular-nums">
-                                    {formatNumber(statistik?.total_kg_sampah)}
-                                    <span className="text-base md:text-xl font-semibold ml-1 text-emerald-600">kg</span>
-                                </p>
-                                <p className="text-xs font-semibold text-emerald-950/65 mt-2.5 uppercase tracking-widest">
-                                    Sampah Terkumpul
-                                </p>
-                            </motion.div>
-
-                            <motion.div variants={fadeUpApple} className="px-2">
-                                <p className="text-3xl sm:text-4xl md:text-5xl font-bold text-emerald-950 tracking-tight tabular-nums">
-                                    {formatNumber(statistik?.total_poin)}
-                                </p>
-                                <p className="text-xs font-semibold text-emerald-950/65 mt-2.5 uppercase tracking-widest">
-                                    Poin Diraih
-                                </p>
-                            </motion.div>
                         </div>
                     </motion.div>
                 </section>
 
+                <section id="jadwal-penjemputan" className="mx-auto mt-12 max-w-6xl scroll-mt-28 px-5 md:px-8">
+                    <div className="rounded-[2rem] border border-emerald-950/10 bg-emerald-50/60 p-5 sm:p-7">
+                        <div className="flex flex-wrap items-center justify-between gap-2">
+                            <h2 className="text-2xl font-extrabold tracking-tight sm:text-3xl">Jadwal Penjemputan</h2>
+                            {jadwal.length > 0 && <p className="text-sm font-semibold text-emerald-900">Waktu Indonesia Barat (WIB)</p>}
+                        </div>
+                        {jadwal.length > 0 ? (
+                            <ul className="mt-4 grid grid-cols-2 gap-2 sm:grid-cols-4 lg:grid-cols-7">
+                                {jadwal.map(({ hari, jam }) => (
+                                    <li key={hari} className="rounded-2xl border border-emerald-950/10 bg-white px-3 py-3">
+                                        <p className="text-sm font-bold">{hari}</p>
+                                        <p className="mt-1 text-xs text-emerald-950/80">{jam ?? 'Tidak ada penjemputan'}</p>
+                                    </li>
+                                ))}
+                            </ul>
+                        ) : <p className="mt-3 text-sm">Hubungi pengurus RT untuk mengetahui jadwal penjemputan.</p>}
+                    </div>
+                </section>
+
                 {/* ═══ DETAIL PENJELASAN OPBM ═══ */}
-                <section className="py-24 md:py-36 bg-white mt-12 md:mt-16">
+                <section id="tentang-opbm" className="scroll-mt-28 py-24 md:py-36 bg-white mt-12 md:mt-16">
                     <div className="max-w-7xl mx-auto px-5 md:px-10">
                         <div className="grid lg:grid-cols-12 gap-12 lg:gap-16 items-center">
                             
@@ -491,10 +487,10 @@ export default function Landing({ pengaturan, statistik }) {
                                     </h3>
                                     <ul className="text-emerald-950/75 text-sm md:text-base leading-relaxed space-y-3 text-justify">
                                         <li>
-                                            <strong className="text-emerald-950 font-semibold">Organik (Basah):</strong> Sisa makanan, sayur diambil setiap hari karena berpotensi bau.
+                                            <strong className="text-emerald-950 font-semibold">Organik (Basah):</strong> Simpan sisa makanan dan sayuran di wadah tertutup sampai jadwal penjemputan.
                                         </li>
                                         <li>
-                                            <strong className="text-emerald-950 font-semibold">Anorganik (Kering):</strong> Plastik, botol, kertas dijadwalkan berkala (misal: Jumat).
+                                            <strong className="text-emerald-950 font-semibold">Anorganik (Kering):</strong> Pisahkan plastik, botol, dan kertas agar mudah didaur ulang.
                                         </li>
                                     </ul>
                                 </div>
@@ -695,88 +691,17 @@ export default function Landing({ pengaturan, statistik }) {
                     </div>
                 </section>
 
-                {/* ═══ TESTIMONI WARGA ═══ */}
-                <section className="py-24 md:py-36 bg-emerald-50/60 border-b border-emerald-950/10">
-                    <div className="max-w-7xl mx-auto px-5 md:px-10">
-                        <motion.div
-                            initial="hidden"
-                            whileInView="visible"
-                            viewport={{ once: true, amount: 0.2 }}
-                            variants={fadeUpApple}
-                            className="text-center max-w-3xl mx-auto mb-16 md:mb-20"
-                        >
-                            <p className="text-xs font-bold uppercase tracking-[0.2em] text-emerald-600 mb-3">
-                                Kata Mereka
-                            </p>
-                            <h2 className="text-4xl md:text-6xl font-extrabold text-emerald-950 tracking-[-0.025em]">
-                                Cerita dari Warga
-                            </h2>
-                        </motion.div>
-
-                        <motion.div
-                            variants={staggerContainer}
-                            initial="hidden"
-                            whileInView="visible"
-                            viewport={{ once: true, amount: 0.15 }}
-                            className="grid md:grid-cols-3 gap-6 md:gap-8"
-                        >
-                            <motion.div
-                                variants={fadeUpApple}
-                                whileHover={{ y: -6, transition: { duration: 0.3, ease: appleEase } }}
-                                className="bg-white p-8 md:p-9 rounded-[2rem] shadow-xs border border-emerald-950/10 flex flex-col justify-between"
-                            >
-                                <p className="text-emerald-950/80 text-base leading-relaxed mb-8 font-normal">
-                                    &ldquo;Sejak ada OPBM, lingkungan RT kami jauh lebih bersih. Tidak ada lagi tumpukan sampah di pinggir jalan. Anak-anak sekarang bisa bermain dengan nyaman.&rdquo;
-                                </p>
-                                <div className="flex items-center gap-3.5 pt-5 border-t border-emerald-950/10">
-                                    <div className="w-10 h-10 rounded-full bg-emerald-600 text-white flex items-center justify-center font-bold text-sm">
-                                        B
-                                    </div>
-                                    <div>
-                                        <p className="font-bold text-emerald-950 text-sm">Budi Santoso</p>
-                                        <p className="text-xs text-emerald-950/60">Warga {wilayah}</p>
-                                    </div>
-                                </div>
-                            </motion.div>
-
-                            <motion.div
-                                variants={fadeUpApple}
-                                whileHover={{ y: -6, transition: { duration: 0.3, ease: appleEase } }}
-                                className="bg-white p-8 md:p-9 rounded-[2rem] shadow-xs border border-emerald-950/10 flex flex-col justify-between"
-                            >
-                                <p className="text-emerald-950/80 text-base leading-relaxed mb-8 font-normal">
-                                    &ldquo;Saya sangat terbantu dengan pemisahan sampah. Sampah plastik yang saya kumpulkan bisa saya jual dan menambah uang belanja. Terima kasih OPBM!&rdquo;
-                                </p>
-                                <div className="flex items-center gap-3.5 pt-5 border-t border-emerald-950/10">
-                                    <div className="w-10 h-10 rounded-full bg-emerald-950 text-white flex items-center justify-center font-bold text-sm">
-                                        S
-                                    </div>
-                                    <div>
-                                        <p className="font-bold text-emerald-950 text-sm">Siti Aminah</p>
-                                        <p className="text-xs text-emerald-950/60">Ibu Rumah Tangga</p>
-                                    </div>
-                                </div>
-                            </motion.div>
-
-                            <motion.div
-                                variants={fadeUpApple}
-                                whileHover={{ y: -6, transition: { duration: 0.3, ease: appleEase } }}
-                                className="bg-white p-8 md:p-9 rounded-[2rem] shadow-xs border border-emerald-950/10 flex flex-col justify-between"
-                            >
-                                <p className="text-emerald-950/80 text-base leading-relaxed mb-8 font-normal">
-                                    &ldquo;Menjadi operator bentor OPBM memberikan saya penghasilan tetap. Kami juga difasilitasi BPJS, jadi bekerja terasa lebih aman dan tenang.&rdquo;
-                                </p>
-                                <div className="flex items-center gap-3.5 pt-5 border-t border-emerald-950/10">
-                                    <div className="w-10 h-10 rounded-full bg-emerald-100 text-emerald-950 border border-emerald-200 flex items-center justify-center font-bold text-sm">
-                                        A
-                                    </div>
-                                    <div>
-                                        <p className="font-bold text-emerald-950 text-sm">Agus Setiawan</p>
-                                        <p className="text-xs text-emerald-950/60">Operator Bentor</p>
-                                    </div>
-                                </div>
-                            </motion.div>
-                        </motion.div>
+                <section className="border-y border-emerald-950/10 bg-emerald-50/60 py-16 md:py-24">
+                    <div className="mx-auto max-w-6xl px-5 md:px-8">
+                        <h2 className="mb-6 text-3xl font-extrabold tracking-tight sm:text-4xl">Layanan Warga</h2>
+                        <div className="grid gap-4 md:grid-cols-3">
+                            {layananWarga.map(({ judul, isi }) => (
+                                <article key={judul} className="rounded-3xl border border-emerald-950/10 bg-white p-6">
+                                    <h3 className="text-xl font-bold">{judul}</h3>
+                                    <p className="mt-2 text-sm leading-relaxed text-emerald-950/80">{isi}</p>
+                                </article>
+                            ))}
+                        </div>
                     </div>
                 </section>
 
@@ -810,11 +735,11 @@ export default function Landing({ pengaturan, statistik }) {
                                 },
                                 {
                                     q: 'Apakah sampah organik dan anorganik harus dipisah?',
-                                    a: 'Sangat disarankan. Sampah organik (sisa makanan) diambil setiap hari agar tidak bau. Sampah anorganik (plastik, kertas) diambil berkala dan bisa didaur ulang atau dijual.',
+                                    a: 'Ya. Pisahkan sisa makanan dan sayuran dari plastik, botol, dan kertas. Cek Jadwal Penjemputan di beranda sebelum menyiapkan sampah.',
                                 },
                                 {
                                     q: 'Bagaimana cara mendaftar sebagai warga OPBM?',
-                                    a: "Cukup hubungi Bendahara RT Anda untuk didaftarkan NIK-nya. Setelah itu, Anda bisa membuat akun sendiri melalui menu 'Daftar' di aplikasi ini.",
+                                    a: "Hubungi Ketua RT Anda untuk mendaftarkan NIK. Setelah itu, Anda bisa membuat akun sendiri melalui menu 'Daftar'.",
                                 },
                             ].map((faq, idx) => {
                                 const isOpen = faqOpen === idx;
@@ -930,10 +855,10 @@ export default function Landing({ pengaturan, statistik }) {
                             <div>
                                 <h4 className="text-white font-semibold mb-4 uppercase tracking-widest text-xs">Informasi</h4>
                                 <ul className="space-y-2.5 text-sm">
-                                    <li><a href="#" className="hover:text-emerald-300 transition-colors">Tentang Kami</a></li>
-                                    <li><a href="#" className="hover:text-emerald-300 transition-colors">Kebijakan Privasi</a></li>
-                                    <li><a href="#" className="hover:text-emerald-300 transition-colors">Syarat &amp; Ketentuan</a></li>
-                                    <li><a href="#" className="hover:text-emerald-300 transition-colors">Hubungi Bantuan</a></li>
+                                    <li><a href="#tentang-opbm" className="hover:text-emerald-300 transition-colors">Tentang Kami</a></li>
+                                    <li><a href="/help#privasi" className="hover:text-emerald-300 transition-colors">Informasi Privasi</a></li>
+                                    <li><a href="/help#penggunaan" className="hover:text-emerald-300 transition-colors">Panduan Penggunaan Akun</a></li>
+                                    <li><a href="/help#hubungi-bantuan" className="hover:text-emerald-300 transition-colors">Hubungi Bantuan</a></li>
                                 </ul>
                             </div>
                         </div>

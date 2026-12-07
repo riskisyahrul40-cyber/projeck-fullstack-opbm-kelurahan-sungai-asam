@@ -23,7 +23,7 @@ class PengurusController extends Controller
             ->whereIn('role', ['admin', 'bendahara', 'sekretaris', 'petugas_cash'])
             ->orderByRaw("FIELD(role, 'admin', 'bendahara', 'sekretaris', 'petugas_cash')")
             ->get()
-            ->map(fn($u) => [
+            ->map(fn ($u) => [
                 'id' => $u->id,
                 'nama' => $u->nama,
                 'email' => $u->email,
@@ -34,7 +34,7 @@ class PengurusController extends Controller
             ]);
 
         return Inertia::render('Bendahara/Pengurus/Index', [
-            'pengurus' => $pengurus
+            'pengurus' => $pengurus,
         ]);
     }
 
@@ -60,11 +60,11 @@ class PengurusController extends Controller
         ]);
 
         $rt = Auth::user()->rt;
-        
+
         // Buat Kode Akun Otomatis (Misal: B-01-BEN-001)
-        $prefix = 'B-' . str_pad($rt->kode_rt, 2, '0', STR_PAD_LEFT) . '-' . strtoupper(substr($validated['jabatan'], 0, 3)) . '-';
+        $prefix = 'B-'.str_pad($rt->kode_rt, 2, '0', STR_PAD_LEFT).'-'.strtoupper(substr($validated['jabatan'], 0, 3)).'-';
         $count = User::where('rt_id', $rt->id)->where('role', $validated['jabatan'])->count() + 1;
-        $kode_akun = $prefix . str_pad($count, 3, '0', STR_PAD_LEFT);
+        $kode_akun = $prefix.str_pad($count, 3, '0', STR_PAD_LEFT);
 
         User::create([
             'rt_id' => $rt->id,
@@ -87,7 +87,7 @@ class PengurusController extends Controller
     public function show($id)
     {
         $rtId = Auth::user()->rt_id;
-        
+
         // ⭐ PERBAIKAN: Menggunakan relasi 'anggota' bukan 'anggotaKeluarga'
         $user = User::where('rt_id', $rtId)
             ->with(['anggota.keluarga.rt'])
@@ -105,7 +105,7 @@ class PengurusController extends Controller
                 'kode_akun' => $user->kode_akun,
                 'foto_profil' => $user->foto_profil,
                 'created_at' => $user->created_at->format('d M Y'),
-                
+
                 // ⭐ PERBAIKAN: Menggunakan $user->anggota
                 'kependudukan' => $user->anggota ? [
                     'nik' => $user->anggota->nik,
@@ -116,7 +116,7 @@ class PengurusController extends Controller
                     'alamat' => $user->anggota->keluarga?->alamat,
                     'rt' => $user->anggota->keluarga?->rt?->nama_rt,
                 ] : null,
-            ]
+            ],
         ]);
     }
 
@@ -129,8 +129,8 @@ class PengurusController extends Controller
 
         $rules = [
             'nama' => 'required|string|max:100',
-            'email' => 'nullable|email|unique:users,email,' . $id,
-            'no_hp' => 'required|string|max:15|unique:users,no_hp,' . $id,
+            'email' => 'nullable|email|unique:users,email,'.$id,
+            'no_hp' => 'required|string|max:15|unique:users,no_hp,'.$id,
         ];
 
         if ($user->role !== 'admin') {
@@ -161,9 +161,9 @@ class PengurusController extends Controller
     public function toggleStatus($id)
     {
         $user = User::where('rt_id', Auth::user()->rt_id)->findOrFail($id);
-        
+
         $user->update([
-            'status' => $user->status === 'AKTIF' ? 'NONAKTIF' : 'AKTIF'
+            'status' => $user->status === 'AKTIF' ? 'NONAKTIF' : 'AKTIF',
         ]);
 
         return back()->with('success', 'Status pengurus berhasil diubah.');
@@ -179,12 +179,13 @@ class PengurusController extends Controller
         ]);
 
         $user = User::where('rt_id', Auth::user()->rt_id)->findOrFail($id);
-        
+
         $user->update([
             'password' => Hash::make($request->password),
         ]);
 
-        return back()->with('success', 'Password berhasil direset menjadi: ' . $request->password);
+        return back()->with('success', 'Kata sandi pengurus berhasil direset.')
+            ->with('password_sementara', $request->password);
     }
 
     /**
@@ -193,7 +194,7 @@ class PengurusController extends Controller
     public function destroy($id)
     {
         $user = User::where('rt_id', Auth::user()->rt_id)->findOrFail($id);
-        
+
         // Cegah penghapusan diri sendiri (Ketua RT)
         if ($user->id === Auth::id()) {
             return back()->withErrors(['error' => 'Anda tidak bisa menghapus akun Anda sendiri.']);

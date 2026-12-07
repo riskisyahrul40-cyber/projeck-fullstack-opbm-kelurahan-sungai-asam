@@ -47,7 +47,7 @@ export default function Login({ pengaturan }) {
                     initial={{ opacity: 0, y: 28, scale: 0.985 }}
                     animate={{ opacity: 1, y: 0, scale: 1 }}
                     transition={{ duration: 0.85, ease: appleEase }}
-                    className="w-full max-w-6xl bg-white rounded-[2.5rem] shadow-2xl shadow-emerald-950/10 border border-emerald-950/10 overflow-hidden flex flex-col lg:flex-row min-h-[700px]"
+                    className="w-full max-w-6xl bg-white rounded-[2.5rem] shadow-2xl shadow-emerald-950/10 border border-emerald-950/10 overflow-hidden flex flex-col lg:min-h-[700px] lg:flex-row"
                 >
                     
                     {/* ═══ HEADER FOTO MOBILE (Tampil di Layar Kecil) ═══ */}

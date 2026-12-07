@@ -18,6 +18,9 @@ export default function IuranDetail({ keluarga }) {
             : 'KK Biasa');
 
     const renderStatusBadge = (status) => {
+        if (status === 'DIBATALKAN') {
+            return <span className="rounded-full bg-slate-100 px-3 py-1 text-xs font-bold text-slate-700">Dibatalkan</span>;
+        }
         if (status === 'LUNAS') {
             return (
                 <span className="inline-flex items-center gap-1.5 text-emerald-700 font-bold text-xs bg-emerald-50 border border-emerald-200 px-3 py-1 rounded-full">
@@ -220,27 +223,27 @@ export default function IuranDetail({ keluarga }) {
                                 </span>
                             </div>
                             <div className="overflow-x-auto">
-                                <table className="w-full text-sm text-left">
-                                    <thead className="bg-white border-b border-emerald-950/10">
-                                        <tr>
-                                            <th className="px-6 py-3.5 text-emerald-950/60 font-bold uppercase text-[11px] tracking-wider">
+                                <table role="table" className="opbm-tabel-kartu w-full text-sm text-left">
+                                    <thead role="rowgroup" className="bg-white border-b border-emerald-950/10">
+                                        <tr role="row">
+                                            <th role="columnheader" className="px-6 py-3.5 text-emerald-950/60 font-bold uppercase text-[11px] tracking-wider">
                                                 Bulan
                                             </th>
-                                            <th className="px-6 py-3.5 text-emerald-950/60 font-bold uppercase text-[11px] tracking-wider">
+                                            <th role="columnheader" className="px-6 py-3.5 text-emerald-950/60 font-bold uppercase text-[11px] tracking-wider">
                                                 Judul
                                             </th>
-                                            <th className="px-6 py-3.5 text-emerald-950/60 font-bold uppercase text-[11px] tracking-wider text-right">
+                                            <th role="columnheader" className="px-6 py-3.5 text-emerald-950/60 font-bold uppercase text-[11px] tracking-wider text-right">
                                                 Jumlah
                                             </th>
-                                            <th className="px-6 py-3.5 text-emerald-950/60 font-bold uppercase text-[11px] tracking-wider text-center">
+                                            <th role="columnheader" className="px-6 py-3.5 text-emerald-950/60 font-bold uppercase text-[11px] tracking-wider text-center">
                                                 Status
                                             </th>
                                         </tr>
                                     </thead>
-                                    <tbody className="divide-y divide-emerald-950/10">
+                                    <tbody role="rowgroup" className="divide-y divide-emerald-950/10">
                                         {riwayatIuran.length === 0 ? (
-                                            <tr>
-                                                <td colSpan="4" className="text-center py-6 text-emerald-950/60 font-medium">
+                                            <tr role="row">
+                                                <td role="cell" colSpan="4" className="text-center py-6 text-emerald-950/60 font-medium">
                                                     Belum ada riwayat iuran.
                                                 </td>
                                             </tr>
@@ -251,7 +254,7 @@ export default function IuranDetail({ keluarga }) {
                                                     item.status === 'BELUM_BAYAR' ||
                                                     item.status === 'DITOLAK';
                                                 return (
-                                                    <tr
+                                                    <tr role="row"
                                                         key={item.id}
                                                         className={`transition-colors ${
                                                             isUnpaid
@@ -259,13 +262,13 @@ export default function IuranDetail({ keluarga }) {
                                                                 : 'hover:bg-emerald-50/35'
                                                         }`}
                                                     >
-                                                        <td className="px-6 py-4 font-bold text-emerald-950 whitespace-nowrap tabular-nums">
+                                                        <td role="cell" data-kolom="Bulan" className="px-6 py-4 font-bold text-emerald-950 whitespace-nowrap tabular-nums">
                                                             {item.bulan}
                                                         </td>
-                                                        <td className="px-6 py-4 text-emerald-950/75 font-medium">
+                                                        <td role="cell" data-kolom="Judul" className="px-6 py-4 text-emerald-950/75 font-medium">
                                                             {item.judul}
                                                         </td>
-                                                        <td
+                                                        <td role="cell" data-kolom="Jumlah"
                                                             className={`px-6 py-4 text-right font-extrabold font-mono tabular-nums ${
                                                                 item.status === 'LUNAS'
                                                                     ? 'text-emerald-700'
@@ -276,8 +279,11 @@ export default function IuranDetail({ keluarga }) {
                                                         >
                                                             {rupiah(item.jumlah)}
                                                         </td>
-                                                        <td className="px-6 py-4 text-center">
+                                                        <td role="cell" data-kolom="Status" className="px-6 py-4 text-center">
                                                             {renderStatusBadge(item.status)}
+                                                            <Link href={`/bendahara/iuran/${item.id}/riwayat`} className="ml-2 text-xs font-bold text-emerald-800 underline">
+                                                                Riwayat
+                                                            </Link>
                                                         </td>
                                                     </tr>
                                                 );

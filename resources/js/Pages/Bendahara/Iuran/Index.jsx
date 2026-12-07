@@ -1,6 +1,8 @@
-import { useState, useMemo } from 'react';
+import Pilihan from '@/Components/Pilihan';
+import { useEffect, useState, useMemo } from 'react';
 import AppLayout from '@/Layouts/AppLayout';
-import { Head, useForm, usePage, router } from '@inertiajs/react';
+import { kontrol, tombol, tombolRingan } from '@/Components/PanelOperasional';
+import { Head, Link, useForm, router, usePage } from '@inertiajs/react';
 
 export default function IuranIndex({
     iuran = [],
@@ -8,8 +10,10 @@ export default function IuranIndex({
     bulan,
     bulan_label,
     filter_jenis,
+    filter_status = 'ALL',
+    pencarian = '',
 }) {
-    const { flash } = usePage().props;
+    const role = usePage().props.auth?.user?.role;
 
     const [activeTab, setActiveTab] = useState('tagihan');
     const [selectedTagihan, setSelectedTagihan] = useState(null);
@@ -23,9 +27,13 @@ export default function IuranIndex({
     const [searchWarga, setSearchWarga] = useState('');
     const [filterStatusWarga, setFilterStatusWarga] = useState('ALL');
     const [filterTipeWarga, setFilterTipeWarga] = useState('ALL'); // ALL | KK | KOS | USAHA
+    const [cariTagihan, setCariTagihan] = useState(pencarian);
+
+    useEffect(() => setCariTagihan(pencarian), [pencarian]);
 
     const verifForm = useForm({ action: 'APPROVE', catatan: '' });
     const editForm = useForm({
+        iuran_id: null,
         keluarga_id: '',
         bulan: bulan,
         jumlah: '',
@@ -33,9 +41,13 @@ export default function IuranIndex({
         metode: '',
         jenis: 'IURAN_SAMPAH',
         judul: 'Iuran Sampah',
+        keterangan: '',
+        jatuh_tempo: '',
+        alasan_perubahan: '',
         tgl_bayar: '', // Ditambahkan
     });
     const bayarForm = useForm({
+        iuran_id: null,
         keluarga_id: '',
         bulan: bulan,
         jumlah: '',
@@ -56,22 +68,6 @@ export default function IuranIndex({
 
     const rupiah = (n) => 'Rp ' + Number(n || 0).toLocaleString('id-ID');
 
-    // Helper untuk format tanggal dari backend
-    const formatTgl = (dateStr) => {
-        if (!dateStr) return '-';
-        if (String(dateStr).includes('/')) return dateStr; // Jika sudah diformat backend
-        try {
-            const d = new Date(dateStr);
-            if (isNaN(d.getTime())) return dateStr;
-            return d.toLocaleString('id-ID', {
-                day: '2-digit', month: '2-digit', year: 'numeric',
-                hour: '2-digit', minute: '2-digit'
-            }).replace(/\./g, ':');
-        } catch (e) {
-            return dateStr;
-        }
-    };
-
     const getImageUrl = (url) => {
         if (!url) return null;
         if (url.startsWith('http')) return url;
@@ -91,12 +87,18 @@ export default function IuranIndex({
         return 'KK';
     };
 
-    const handleMonthChange = (e) => {
-        router.get('/bendahara/iuran', { jenis: filter_jenis, bulan: e.target.value }, { preserveState: true, replace: true });
+    const ubahFilterTagihan = (perubahan) => {
+        router.get('/bendahara/iuran', {
+            bulan,
+            jenis: filter_jenis !== 'ALL' ? filter_jenis : undefined,
+            status: filter_status !== 'ALL' ? filter_status : undefined,
+            q: pencarian || undefined,
+            ...perubahan,
+        }, { preserveState: true, preserveScroll: true });
     };
 
-    const handleFilterChange = (jenis) => {
-        router.get('/bendahara/iuran', { jenis: jenis, bulan: bulan }, { preserveState: true, replace: true });
+    const handleMonthChange = (e) => {
+        if (e.target.value) ubahFilterTagihan({ bulan: e.target.value });
     };
 
     const openVerifikasiModal = (tagihan) => {
@@ -118,7 +120,9 @@ export default function IuranIndex({
 
     const openEditModal = (data) => {
         setEditPaymentData(data);
+        editForm.clearErrors();
         editForm.setData({
+            iuran_id: data.keluarga_id ? data.id : data.iuran_id,
             keluarga_id: data.keluarga_id || data.id,
             bulan: bulan,
             jumlah: data.jumlah,
@@ -126,6 +130,9 @@ export default function IuranIndex({
             metode: data.metode || '',
             jenis: data.jenis || 'IURAN_SAMPAH',
             judul: data.judul || 'Iuran Sampah',
+            keterangan: data.keterangan || '',
+            jatuh_tempo: data.jatuh_tempo || '',
+            alasan_perubahan: '',
             // Ambil raw date jika ada, atau set waktu sekarang jika statusnya LUNAS
             tgl_bayar: data.tgl_bayar_raw || data.tgl_bayar || (data.status === 'LUNAS' ? new Date().toISOString().slice(0, 16) : ''),
         });
@@ -161,6 +168,7 @@ export default function IuranIndex({
     const openBayarModal = (tagihan) => {
         setSelectedBayar(tagihan);
         bayarForm.setData({
+            iuran_id: tagihan.id,
             keluarga_id: tagihan.keluarga_id,
             bulan: bulan,
             jumlah: tagihan.jumlah,
@@ -206,7 +214,7 @@ export default function IuranIndex({
     const submitMultiPay = (e) => {
         e.preventDefault();
         if (selectedMonths.length === 0) {
-            alert('Pilih minimal satu bulan!');
+            router.flash('hasilTindakan', { jenis: 'error', pesan: 'Pilih minimal satu bulan yang ingin dibayar.' });
             return;
         }
         multiPayForm.post('/bendahara/iuran/cash', {
@@ -268,6 +276,9 @@ export default function IuranIndex({
     }, [semua_warga, searchWarga, filterStatusWarga, filterTipeWarga]);
 
     const renderStatusBadge = (status) => {
+        if (status === 'DIBATALKAN') {
+            return <span className="rounded-full bg-slate-100 px-3 py-1 text-xs font-bold text-slate-700">Dibatalkan</span>;
+        }
         if (status === 'LUNAS') {
             return (
                 <span className="inline-flex items-center gap-1.5 text-emerald-700 font-bold text-xs bg-emerald-50 border border-emerald-200 px-3 py-1 rounded-full">
@@ -305,12 +316,6 @@ export default function IuranIndex({
             <Head title="Iuran & Tagihan RT" />
             <div className="space-y-6 max-w-7xl mx-auto pb-12 text-emerald-950 font-sans antialiased">
 
-                {flash?.success && (
-                    <div className="bg-emerald-50 border border-emerald-200 p-4 rounded-2xl text-emerald-950 font-bold text-sm flex items-center gap-3 shadow-xs">
-                        <span className="w-2.5 h-2.5 rounded-full bg-emerald-600 shrink-0" />
-                        <span>{flash.success}</span>
-                    </div>
-                )}
 
                 {/* ═══ HERO CARD ═══ */}
                 <div className="relative overflow-hidden rounded-[2rem] bg-emerald-950 text-white p-6 md:p-8 border border-white/10 shadow-xl shadow-emerald-950/15">
@@ -356,6 +361,7 @@ export default function IuranIndex({
 
                 {/* ═══ TABS NAVIGATION ═══ */}
                 <div className="flex flex-wrap gap-2">
+                    {['admin', 'bendahara'].includes(role) && <Link href={'/bendahara/rekonsiliasi?bulan=' + bulan} className="inline-flex min-h-11 items-center rounded-full border border-emerald-950/15 bg-white px-5 text-xs font-bold text-emerald-800 hover:bg-emerald-50">Rekonsiliasi Midtrans</Link>}
                     <button
                         type="button"
                         onClick={() => setActiveTab('tagihan')}
@@ -399,7 +405,8 @@ export default function IuranIndex({
                                     <button
                                         key={item.id}
                                         type="button"
-                                        onClick={() => handleFilterChange(item.id)}
+                                        onClick={() => ubahFilterTagihan({ jenis: item.id === 'ALL' ? undefined : item.id })}
+                                        aria-pressed={filter_jenis === item.id}
                                         className={`px-4 py-2 rounded-full text-xs font-bold transition-colors whitespace-nowrap cursor-pointer ${
                                             filter_jenis === item.id
                                                 ? 'bg-emerald-600 text-white shadow-xs'
@@ -410,6 +417,46 @@ export default function IuranIndex({
                                     </button>
                                 ))}
                             </div>
+                            <form
+                                className="grid min-w-0 items-end gap-2 border-t border-emerald-950/10 pt-3 sm:grid-cols-2 xl:grid-cols-[minmax(0,1fr)_minmax(11rem,0.55fr)_auto]"
+                                onSubmit={(event) => {
+                                    event.preventDefault();
+                                    const q = cariTagihan.trim();
+                                    setCariTagihan(q);
+                                    ubahFilterTagihan({ q: q || undefined });
+                                }}
+                            >
+                                <label className="grid min-w-0 gap-1 text-sm font-bold">
+                                    Cari tagihan
+                                    <input
+                                        type="search"
+                                        className={kontrol}
+                                        value={cariTagihan}
+                                        onChange={(event) => setCariTagihan(event.target.value)}
+                                        maxLength={150}
+                                        placeholder="Nama warga, NIK, atau keterangan"
+                                    />
+                                </label>
+                                <Pilihan label="Status pembayaran" value={filter_status} onChange={(status) => {
+                                    const q = cariTagihan.trim();
+                                    setCariTagihan(q);
+                                    ubahFilterTagihan({ status: status === 'ALL' ? undefined : status, q: q || undefined });
+                                }}>
+                                    <option value="ALL">Semua status</option>
+                                    <option value="BELUM">Belum bayar</option>
+                                    <option value="MENUNGGU_VERIFIKASI">Menunggu verifikasi</option>
+                                    <option value="LUNAS">Lunas</option>
+                                    <option value="DITOLAK">Ditolak</option>
+                                    <option value="DIBATALKAN">Dibatalkan</option>
+                                </Pilihan>
+                                <div className="flex flex-wrap gap-2 sm:col-span-2 xl:col-span-1">
+                                    <button type="submit" className={tombol}>Cari</button>
+                                    <button type="button" className={tombolRingan} onClick={() => {
+                                        setCariTagihan('');
+                                        ubahFilterTagihan({ jenis: undefined, status: undefined, q: undefined });
+                                    }}>Reset filter</button>
+                                </div>
+                            </form>
                         </div>
 
                         <div className="bg-white rounded-3xl shadow-xs border border-emerald-950/10 overflow-hidden">
@@ -418,33 +465,33 @@ export default function IuranIndex({
                                 <span className="text-xs font-bold text-emerald-950/60">{bulan_label}</span>
                             </div>
                             <div className="overflow-x-auto">
-                                <table className="w-full text-sm min-w-[800px] text-left">
-                                    <thead className="bg-white border-b border-emerald-950/10 text-emerald-950/60">
-                                        <tr>
-                                            <th className="px-6 py-3.5 font-bold uppercase text-[11px] tracking-wider">
+                                <table role="table" className="opbm-tabel-kartu w-full text-sm min-w-[800px] text-left">
+                                    <thead role="rowgroup" className="bg-white border-b border-emerald-950/10 text-emerald-950/60">
+                                        <tr role="row">
+                                            <th role="columnheader" className="px-6 py-3.5 font-bold uppercase text-[11px] tracking-wider">
                                                 Nama Warga / KK
                                             </th>
-                                            <th className="px-6 py-3.5 font-bold uppercase text-[11px] tracking-wider">
+                                            <th role="columnheader" className="px-6 py-3.5 font-bold uppercase text-[11px] tracking-wider">
                                                 Jenis Iuran
                                             </th>
-                                            <th className="px-6 py-3.5 font-bold uppercase text-[11px] tracking-wider">
+                                            <th role="columnheader" className="px-6 py-3.5 font-bold uppercase text-[11px] tracking-wider">
                                                 Jumlah
                                             </th>
-                                            <th className="px-6 py-3.5 font-bold uppercase text-[11px] tracking-wider">
+                                            <th role="columnheader" className="px-6 py-3.5 font-bold uppercase text-[11px] tracking-wider">
                                                 Status
                                             </th>
-                                            <th className="px-6 py-3.5 font-bold uppercase text-[11px] tracking-wider text-right">
+                                            <th role="columnheader" className="px-6 py-3.5 font-bold uppercase text-[11px] tracking-wider text-right">
                                                 Tgl Bayar
                                             </th>
-                                            <th className="px-6 py-3.5 font-bold uppercase text-[11px] tracking-wider text-center">
+                                            <th role="columnheader" className="px-6 py-3.5 font-bold uppercase text-[11px] tracking-wider text-center">
                                                 Aksi
                                             </th>
                                         </tr>
                                     </thead>
-                                    <tbody className="divide-y divide-emerald-950/10">
+                                    <tbody role="rowgroup" className="divide-y divide-emerald-950/10">
                                         {iuran.length === 0 ? (
-                                            <tr>
-                                                <td colSpan="6" className="text-center py-10 text-emerald-950/60 font-medium">
+                                            <tr role="row">
+                                                <td role="cell" colSpan="6" className="text-center py-10 text-emerald-950/60 font-medium">
                                                     Belum ada tagihan untuk periode dan filter ini.
                                                 </td>
                                             </tr>
@@ -455,7 +502,7 @@ export default function IuranIndex({
                                                     item.status === 'BELUM_BAYAR' ||
                                                     item.status === 'DITOLAK';
                                                 return (
-                                                    <tr
+                                                    <tr role="row"
                                                         key={item.id}
                                                         className={`transition-colors ${
                                                             isUnpaid
@@ -463,19 +510,27 @@ export default function IuranIndex({
                                                                 : 'hover:bg-emerald-50/35'
                                                         }`}
                                                     >
-                                                        <td className="px-6 py-4">
+                                                        <td role="cell" data-kolom="Nama Warga / KK" className="px-6 py-4">
                                                             <p className="font-bold text-emerald-950">{item.nama_kk}</p>
                                                             <p className="text-xs text-emerald-950/60 font-mono mt-0.5 tabular-nums">
                                                                 {item.nik_kk}
                                                             </p>
                                                         </td>
-                                                        <td className="px-6 py-4">
+                                                        <td role="cell" data-kolom="Jenis Iuran" className="px-6 py-4">
                                                             <p className="font-bold text-emerald-950">
                                                                 {item.nama_lengkap}
                                                             </p>
                                                             <p className="text-xs text-emerald-950/60">{item.bulan_label}</p>
+                                                            {item.jatuh_tempo && (
+                                                                <p className="text-xs text-emerald-950/70">
+                                                                    Jatuh tempo {new Date(item.jatuh_tempo + 'T00:00:00').toLocaleDateString('id-ID')}
+                                                                </p>
+                                                            )}
+                                                            {item.alasan_pembatalan && (
+                                                                <p className="mt-1 text-xs text-slate-700">{item.alasan_pembatalan}</p>
+                                                            )}
                                                         </td>
-                                                        <td
+                                                        <td role="cell" data-kolom="Jumlah"
                                                             className={`px-6 py-4 font-extrabold font-mono tabular-nums ${
                                                                 item.status === 'LUNAS'
                                                                     ? 'text-emerald-700'
@@ -486,12 +541,16 @@ export default function IuranIndex({
                                                         >
                                                             {rupiah(item.jumlah)}
                                                         </td>
-                                                        <td className="px-6 py-4">{renderStatusBadge(item.status)}</td>
-                                                        <td className="px-6 py-4 text-right text-emerald-950/75 font-medium tabular-nums">
-                                                            {/* Perbaikan: Jika tgl_bayar kosong tapi lunas, pakai updated_at */}
-                                                            {item.status === 'LUNAS' ? formatTgl(item.tgl_bayar || item.updated_at) : '-'}
+                                                        <td role="cell" data-kolom="Status" className="px-6 py-4">{renderStatusBadge(item.status)}</td>
+                                                        <td role="cell" data-kolom="Tgl Bayar" className="px-6 py-4 text-right text-emerald-950/75 font-medium tabular-nums">
+                                                            {item.status === 'LUNAS' && item.waktu_pembayaran ? `${item.waktu_pembayaran} WIB` : '-'}
+                                                            {item.waktu_konfirmasi && <span className="block text-xs">Waktu konfirmasi</span>}
                                                         </td>
-                                                        <td className="px-6 py-4 text-center space-x-1.5 whitespace-nowrap">
+                                                        <td role="cell" data-kolom="Aksi" className="px-6 py-4 text-center space-x-1.5 whitespace-nowrap">
+                                                            <Link href={`/bendahara/iuran/${item.id}/riwayat`}
+                                                                className="inline-block rounded-full border border-emerald-950/15 px-3.5 py-1.5 text-xs font-bold text-emerald-800 hover:bg-emerald-50">
+                                                                Riwayat
+                                                            </Link>
                                                             {item.status === 'MENUNGGU_VERIFIKASI' && (
                                                                 <>
                                                                     <button
@@ -593,16 +652,18 @@ export default function IuranIndex({
                                 ))}
                             </div>
 
-                            <select
+                            <Pilihan
+                                label="Status iuran warga"
                                 value={filterStatusWarga}
-                                onChange={(e) => setFilterStatusWarga(e.target.value)}
-                                className="border border-emerald-950/15 rounded-2xl px-4 py-2.5 text-xs md:text-sm font-bold focus:border-emerald-600 outline-none bg-emerald-50/30 focus:bg-white text-emerald-950 lg:w-52 cursor-pointer"
+                                onChange={setFilterStatusWarga}
+                                labelTersembunyi
+                                className="lg:w-52"
                             >
                                 <option value="ALL">Semua Status</option>
                                 <option value="LUNAS">Sudah Lunas</option>
                                 <option value="BELUM">Belum Bayar</option>
                                 <option value="MENUNGGU">Menunggu Verifikasi</option>
-                            </select>
+                            </Pilihan>
                         </div>
 
                         <div className="bg-white rounded-3xl shadow-xs border border-emerald-950/10 overflow-hidden">
@@ -613,30 +674,30 @@ export default function IuranIndex({
                                 </p>
                             </div>
                             <div className="overflow-x-auto">
-                                <table className="w-full text-sm min-w-[700px] text-left">
-                                    <thead className="bg-white border-b border-emerald-950/10 text-emerald-950/60">
-                                        <tr>
-                                            <th className="px-6 py-3.5 font-bold uppercase text-[11px] tracking-wider">
+                                <table role="table" className="opbm-tabel-kartu w-full text-sm min-w-[700px] text-left">
+                                    <thead role="rowgroup" className="bg-white border-b border-emerald-950/10 text-emerald-950/60">
+                                        <tr role="row">
+                                            <th role="columnheader" className="px-6 py-3.5 font-bold uppercase text-[11px] tracking-wider">
                                                 Nama KK / Usaha
                                             </th>
-                                            <th className="px-6 py-3.5 font-bold uppercase text-[11px] tracking-wider">
+                                            <th role="columnheader" className="px-6 py-3.5 font-bold uppercase text-[11px] tracking-wider">
                                                 Tipe
                                             </th>
-                                            <th className="px-6 py-3.5 font-bold uppercase text-[11px] tracking-wider text-right">
+                                            <th role="columnheader" className="px-6 py-3.5 font-bold uppercase text-[11px] tracking-wider text-right">
                                                 Nominal Wajib
                                             </th>
-                                            <th className="px-6 py-3.5 font-bold uppercase text-[11px] tracking-wider text-center">
+                                            <th role="columnheader" className="px-6 py-3.5 font-bold uppercase text-[11px] tracking-wider text-center">
                                                 Status
                                             </th>
-                                            <th className="px-6 py-3.5 font-bold uppercase text-[11px] tracking-wider text-center">
+                                            <th role="columnheader" className="px-6 py-3.5 font-bold uppercase text-[11px] tracking-wider text-center">
                                                 Aksi
                                             </th>
                                         </tr>
                                     </thead>
-                                    <tbody className="divide-y divide-emerald-950/10">
+                                    <tbody role="rowgroup" className="divide-y divide-emerald-950/10">
                                         {filteredSemuaWarga.length === 0 ? (
-                                            <tr>
-                                                <td colSpan="5" className="text-center py-8 text-emerald-950/60 font-medium">
+                                            <tr role="row">
+                                                <td role="cell" colSpan="5" className="text-center py-8 text-emerald-950/60 font-medium">
                                                     Tidak ada data warga yang cocok dengan pencarian.
                                                 </td>
                                             </tr>
@@ -651,17 +712,17 @@ export default function IuranIndex({
                                                         ? 'Kos'
                                                         : 'Biasa');
                                                 return (
-                                                    <tr
+                                                    <tr role="row"
                                                         key={kk.id}
                                                         className="hover:bg-emerald-50/35 transition-colors"
                                                     >
-                                                        <td className="px-6 py-4">
+                                                        <td role="cell" data-kolom="Nama KK / Usaha" className="px-6 py-4">
                                                             <p className="font-bold text-emerald-950">{kk.nama_kk}</p>
                                                             <p className="text-xs text-emerald-950/60 font-mono mt-0.5 tabular-nums">
                                                                 {kk.nik_kk}
                                                             </p>
                                                         </td>
-                                                        <td className="px-6 py-4">
+                                                        <td role="cell" data-kolom="Tipe" className="px-6 py-4">
                                                             <span
                                                                 className={`px-3 py-1 rounded-full text-[11px] font-bold border ${
                                                                     kat === 'USAHA'
@@ -674,13 +735,13 @@ export default function IuranIndex({
                                                                 {badgeLabel}
                                                             </span>
                                                         </td>
-                                                        <td className="px-6 py-4 text-right font-mono font-bold text-emerald-950 tabular-nums">
+                                                        <td role="cell" data-kolom="Nominal Wajib" className="px-6 py-4 text-right font-mono font-bold text-emerald-950 tabular-nums">
                                                             {rupiah(kk.jumlah)}
                                                         </td>
-                                                        <td className="px-6 py-4 text-center">
+                                                        <td role="cell" data-kolom="Status" className="px-6 py-4 text-center">
                                                             {renderStatusBadge(kk.status)}
                                                         </td>
-                                                        <td className="px-6 py-4 text-center space-x-1.5 whitespace-nowrap">
+                                                        <td role="cell" data-kolom="Aksi" className="px-6 py-4 text-center space-x-1.5 whitespace-nowrap">
                                                             <button
                                                                 type="button"
                                                                 onClick={() =>
@@ -719,7 +780,7 @@ export default function IuranIndex({
 
             {/* ═══ MODAL BAYAR MULTI-BULAN ═══ */}
             {multiPayData && (
-                <div className="fixed inset-0 bg-emerald-950/60 backdrop-blur-xs flex items-center justify-center z-50 p-4">
+                <div className="opbm-dialog fixed inset-0 bg-emerald-950/60 backdrop-blur-xs flex items-center justify-center z-50 p-4">
                     <div className="bg-white rounded-3xl shadow-2xl max-w-lg w-full overflow-hidden border border-emerald-950/10 text-emerald-950">
                         <div className="bg-emerald-950 px-6 py-5 flex justify-between items-center text-white">
                             <div>
@@ -849,7 +910,7 @@ export default function IuranIndex({
 
             {/* ═══ MODAL BAYAR SATU BULAN ═══ */}
             {selectedBayar && (
-                <div className="fixed inset-0 bg-emerald-950/60 backdrop-blur-xs flex items-center justify-center z-50 p-4">
+                <div className="opbm-dialog fixed inset-0 bg-emerald-950/60 backdrop-blur-xs flex items-center justify-center z-50 p-4">
                     <div className="bg-white rounded-3xl shadow-2xl max-w-md w-full overflow-hidden border border-emerald-950/10 text-emerald-950">
                         <div className="bg-emerald-950 px-6 py-5 flex justify-between items-center text-white">
                             <div>
@@ -945,7 +1006,7 @@ export default function IuranIndex({
 
             {/* ═══ MODAL VERIFIKASI ═══ */}
             {selectedTagihan && (
-                <div className="fixed inset-0 bg-emerald-950/60 backdrop-blur-xs flex items-center justify-center z-50 p-4">
+                <div className="opbm-dialog fixed inset-0 bg-emerald-950/60 backdrop-blur-xs flex items-center justify-center z-50 p-4">
                     <div className="bg-white rounded-3xl shadow-2xl max-w-md w-full overflow-hidden border border-emerald-950/10 text-emerald-950">
                         <div className="bg-emerald-950 px-6 py-5 flex justify-between items-center text-white">
                             <div>
@@ -1017,15 +1078,18 @@ export default function IuranIndex({
 
                                 <div>
                                     <label className="block text-xs font-bold text-emerald-950/70 uppercase tracking-wider mb-1.5">
-                                        Catatan (Opsional)
+                                        {verifForm.data.action === 'TOLAK' ? 'Alasan Penolakan' : 'Catatan (Opsional)'}
                                     </label>
                                     <input
                                         type="text"
                                         value={verifForm.data.catatan}
                                         onChange={(e) => verifForm.setData('catatan', e.target.value)}
+                                        required={verifForm.data.action === 'TOLAK'}
+                                        maxLength={2000}
                                         placeholder="Catatan verifikasi atau alasan penolakan..."
                                         className="w-full border border-emerald-950/15 rounded-2xl px-4 py-2.5 text-sm bg-emerald-50/30 focus:bg-white focus:border-emerald-600 outline-none"
                                     />
+                                    {verifForm.errors.catatan && <p className="mt-1 text-xs text-rose-800">{verifForm.errors.catatan}</p>}
                                 </div>
 
                                 <div className="flex gap-2.5 pt-2">
@@ -1052,7 +1116,7 @@ export default function IuranIndex({
 
             {/* ═══ MODAL EDIT PEMBAYARAN ═══ */}
             {editPaymentData && (
-                <div className="fixed inset-0 bg-emerald-950/60 backdrop-blur-xs flex items-center justify-center p-4 z-50">
+                <div className="opbm-dialog fixed inset-0 bg-emerald-950/60 backdrop-blur-xs flex items-center justify-center p-4 z-50">
                     <div className="bg-white rounded-3xl shadow-2xl max-w-md w-full overflow-hidden border border-emerald-950/10 text-emerald-950">
                         <div className="bg-emerald-950 px-6 py-5 flex justify-between items-center text-white">
                             <h3 className="font-black text-lg">Edit Iuran</h3>
@@ -1088,22 +1152,50 @@ export default function IuranIndex({
                                     required
                                 />
                             </div>
-                            <div>
-                                <label className="block text-xs font-bold text-emerald-950/70 mb-1.5 uppercase tracking-wider">
-                                    Status Pembayaran
+                            {editForm.data.jenis === 'DENDA' && (
+                                <label className="block text-xs font-bold text-emerald-950/70">
+                                    Alasan denda
+                                    <textarea
+                                        value={editForm.data.keterangan}
+                                        onChange={(e) => editForm.setData('keterangan', e.target.value)}
+                                        maxLength={2000}
+                                        rows={3}
+                                        className="mt-1.5 w-full rounded-2xl border border-emerald-950/15 px-4 py-2.5 text-sm"
+                                    />
+                                    {editForm.errors.keterangan && <span className="mt-1 block text-rose-800">{editForm.errors.keterangan}</span>}
                                 </label>
-                                <select
+                            )}
+                            <div>
+                                <Pilihan
+                                    label="Status Pembayaran"
                                     value={editForm.data.status}
-                                    onChange={(e) => editForm.setData('status', e.target.value)}
-                                    className="w-full border border-emerald-950/15 rounded-2xl px-4 py-2.5 text-sm font-bold bg-emerald-50/30 focus:bg-white focus:border-emerald-600 outline-none transition-colors cursor-pointer"
+                                    onChange={(nilai) => editForm.setData('status', nilai)}
                                 >
                                     <option value="BELUM">Belum Bayar</option>
                                     <option value="LUNAS">Lunas</option>
                                     <option value="MENUNGGU_VERIFIKASI">Menunggu Verifikasi</option>
-                                </select>
+                                    {editPaymentData.status === 'DITOLAK' && <option value="DITOLAK">Ditolak</option>}
+                                </Pilihan>
                             </div>
                             
                             {/* INPUT TANGGAL BAYAR DI EDIT */}
+                            <div className="grid gap-3 sm:grid-cols-2">
+                                <label className="block text-xs font-bold text-emerald-950/70">
+                                    Jatuh tempo
+                                    <input type="date" value={editForm.data.jatuh_tempo}
+                                        onChange={(event) => editForm.setData('jatuh_tempo', event.target.value)}
+                                        className="mt-1.5 w-full rounded-2xl border border-emerald-950/15 px-4 py-2.5 text-sm" />
+                                    {editForm.errors.jatuh_tempo && <span className="mt-1 block text-rose-800">{editForm.errors.jatuh_tempo}</span>}
+                                </label>
+                                <label className="block text-xs font-bold text-emerald-950/70">
+                                    Alasan perubahan
+                                    <input type="text" value={editForm.data.alasan_perubahan} maxLength={1000}
+                                        required
+                                        onChange={(event) => editForm.setData('alasan_perubahan', event.target.value)}
+                                        className="mt-1.5 w-full rounded-2xl border border-emerald-950/15 px-4 py-2.5 text-sm" />
+                                    {editForm.errors.alasan_perubahan && <span className="mt-1 block text-rose-800">{editForm.errors.alasan_perubahan}</span>}
+                                </label>
+                            </div>
                             <div>
                                 <label className="block text-xs font-bold text-emerald-950/70 mb-1.5 uppercase tracking-wider">
                                     Tanggal & Waktu Bayar
@@ -1117,19 +1209,16 @@ export default function IuranIndex({
                             </div>
 
                             <div>
-                                <label className="block text-xs font-bold text-emerald-950/70 mb-1.5 uppercase tracking-wider">
-                                    Metode Pembayaran
-                                </label>
-                                <select
+                                <Pilihan
+                                    label="Metode Pembayaran"
                                     value={editForm.data.metode}
-                                    onChange={(e) => editForm.setData('metode', e.target.value)}
-                                    className="w-full border border-emerald-950/15 rounded-2xl px-4 py-2.5 text-sm font-bold bg-emerald-50/30 focus:bg-white focus:border-emerald-600 outline-none transition-colors cursor-pointer"
+                                    onChange={(nilai) => editForm.setData('metode', nilai)}
                                 >
                                     <option value="">- Pilih Metode -</option>
                                     <option value="CASH">Cash</option>
                                     <option value="TRANSFER">Transfer</option>
                                     <option value="QRIS">QRIS</option>
-                                </select>
+                                </Pilihan>
                             </div>
 
                             <div className="flex gap-2.5 pt-3">

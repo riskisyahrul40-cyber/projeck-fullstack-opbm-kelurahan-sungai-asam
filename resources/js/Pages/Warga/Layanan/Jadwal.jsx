@@ -1,54 +1,9 @@
 import AppLayout from '@/Layouts/AppLayout';
+import TautanUndangan from '@/Components/TautanUndangan';
 import { Head } from '@inertiajs/react';
 import { motion } from 'framer-motion';
 
-export default function Jadwal() {
-    const jadwal = [
-        {
-            hari: 'Senin',
-            jam: '07:00 - 10:00',
-            label: 'Pengangkutan Rutin',
-            desc: 'Operator akan menjemput sampah secara terjadwal. Mohon siapkan wadah di depan rumah.',
-        },
-        {
-            hari: 'Selasa',
-            jam: '07:00 - 10:00',
-            label: 'Pengangkutan Rutin',
-            desc: 'Operator akan menjemput sampah secara terjadwal. Mohon siapkan wadah di depan rumah.',
-        },
-        {
-            hari: 'Rabu',
-            jam: '07:00 - 10:00',
-            label: 'Pengangkutan Rutin',
-            desc: 'Operator akan menjemput sampah secara terjadwal. Mohon siapkan wadah di depan rumah.',
-        },
-        {
-            hari: 'Kamis',
-            jam: '07:00 - 10:00',
-            label: 'Pengangkutan Rutin',
-            desc: 'Operator akan menjemput sampah secara terjadwal. Mohon siapkan wadah di depan rumah.',
-        },
-        {
-            hari: 'Jumat',
-            jam: '07:00 - 10:00',
-            label: 'Layanan Terpadu',
-            desc: 'Penjemputan rutin sekaligus pengambilan sampah bernilai ekonomis (plastik/kertas).',
-            terpadu: true,
-        },
-        {
-            hari: 'Sabtu',
-            jam: '07:00 - 10:00',
-            label: 'Pengangkutan Rutin',
-            desc: 'Operator akan menjemput sampah secara terjadwal. Mohon siapkan wadah di depan rumah.',
-        },
-        {
-            hari: 'Minggu',
-            jam: '07:00 - 10:00',
-            label: 'Pengangkutan Rutin',
-            desc: 'Operator akan menjemput sampah secara terjadwal. Mohon siapkan wadah di depan rumah.',
-        },
-    ];
-
+export default function Jadwal({ jadwal = [], undangan = [] }) {
     // Kurva animasi cubic-bezier khas Apple
     const appleEase = [0.16, 1, 0.3, 1];
 
@@ -108,7 +63,7 @@ export default function Jadwal() {
                                 </span>
                             </h1>
                             <p className="text-white/80 text-sm md:text-base mt-2.5 max-w-xl leading-relaxed font-normal">
-                                Operator OPBM mendatangi rumah Anda setiap hari. Pastikan sampah sudah siap diambil sebelum jam operasional berakhir.
+                                Operator OPBM mendatangi rumah Anda sesuai hari dan jam yang tercantum di bawah ini. Siapkan sampah sebelum jam penjemputan.
                             </p>
                         </div>
 
@@ -158,7 +113,7 @@ export default function Jadwal() {
                                 </div>
 
                                 <span className="bg-emerald-950 text-white text-xs font-bold px-3.5 py-1.5 rounded-full tabular-nums shrink-0">
-                                    {item.jam} WIB
+                                    {item.aktif ? item.jam + ' WIB' : 'Tidak ada penjemputan'}
                                 </span>
                             </div>
 
@@ -171,15 +126,34 @@ export default function Jadwal() {
                                             : 'bg-emerald-50 text-emerald-600 border border-emerald-200/80'
                                     }`}
                                 >
-                                    {item.label}
+                                    {item.aktif ? (item.terpadu ? 'Layanan Terpadu' : 'Pengangkutan Rutin') : 'Tidak aktif'}
                                 </span>
                                 <p className="text-xs md:text-sm text-emerald-950/75 leading-relaxed font-normal">
-                                    {item.desc}
+                                    {item.aktif && (item.terpadu
+                                        ? 'Penjemputan rutin sekaligus pengambilan sampah bernilai ekonomis (plastik/kertas).'
+                                        : 'Operator akan menjemput sampah secara terjadwal. Mohon siapkan wadah di depan rumah.')}
                                 </p>
                             </div>
                         </motion.div>
                     ))}
                 </motion.div>
+
+                {undangan.length > 0 && (
+                    <section className="rounded-3xl border border-emerald-950/10 bg-white p-6 md:p-7">
+                        <h2 className="text-xl font-extrabold">Undangan Kegiatan RT</h2>
+                        <ul className="mt-3 divide-y divide-emerald-950/10">
+                            {undangan.map((item) => (
+                                <li key={item.id} className="flex flex-wrap items-center justify-between gap-3 py-3">
+                                    <div className="min-w-0">
+                                        <p className="break-words font-bold">{item.judul}</p>
+                                        <p className="text-sm text-emerald-950/75">{item.tanggal}</p>
+                                    </div>
+                                    <TautanUndangan undangan={item} />
+                                </li>
+                            ))}
+                        </ul>
+                    </section>
+                )}
 
                 {/* ═══ INFO PENTING (HIJAU GELAP KONTRAS TINGGI) ═══ */}
                 <motion.div

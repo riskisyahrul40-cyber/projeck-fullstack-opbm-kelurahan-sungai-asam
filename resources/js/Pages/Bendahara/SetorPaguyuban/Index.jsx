@@ -1,21 +1,27 @@
 import AppLayout from '@/Layouts/AppLayout';
-import { Head, useForm, usePage } from '@inertiajs/react';
+import { Head, Link, useForm } from '@inertiajs/react';
+import { useRef } from 'react';
 
-export default function SetorPaguyubanIndex({ riwayat_setoran = [], saldo_kas = 0 }) {
-    const { flash } = usePage().props;
+export default function SetorPaguyubanIndex({ riwayat_setoran = [], saldo_kas = 0, setoran_bulan_ini }) {
 
     const listRiwayat = Array.isArray(riwayat_setoran) ? riwayat_setoran : [];
 
-    const { data, setData, post, processing, reset, errors } = useForm({
-        total_setor: '',
-        catatan: '',
+    const inputBukti = useRef(null);
+    const { data, setData, post, processing, reset, errors, progress } = useForm({
+        total_setor: setoran_bulan_ini?.total_setor ?? '',
+        catatan: setoran_bulan_ini?.catatan ?? '',
+        bukti_setoran: null,
     });
 
     const submit = (e) => {
         e.preventDefault();
         post('/bendahara/setor-paguyuban', {
             preserveScroll: true,
-            onSuccess: () => reset(),
+            forceFormData: true,
+            onSuccess: () => {
+                reset('bukti_setoran');
+                if (inputBukti.current) inputBukti.current.value = '';
+            },
         });
     };
 
@@ -26,12 +32,6 @@ export default function SetorPaguyubanIndex({ riwayat_setoran = [], saldo_kas = 
             <Head title="Setor ke Paguyuban" />
             <div className="space-y-6 max-w-6xl mx-auto pb-12 text-emerald-950 font-sans antialiased">
 
-                {flash?.success && (
-                    <div className="bg-emerald-50 border border-emerald-200 p-4 rounded-2xl text-emerald-950 font-bold text-sm flex items-center gap-3 shadow-xs">
-                        <span className="w-2.5 h-2.5 rounded-full bg-emerald-600 shrink-0" />
-                        <span>{flash.success}</span>
-                    </div>
-                )}
 
                 {/* ═══ HERO HEADER ═══ */}
                 <div className="relative overflow-hidden rounded-[2rem] bg-emerald-950 text-white p-6 md:p-8 border border-white/10 shadow-xl shadow-emerald-950/15">
@@ -59,7 +59,7 @@ export default function SetorPaguyubanIndex({ riwayat_setoran = [], saldo_kas = 
                     <div className="lg:col-span-2 bg-white rounded-3xl shadow-xs border border-emerald-950/10 overflow-hidden">
                         <div className="px-6 py-4 border-b border-emerald-950/10 bg-emerald-50/40 flex items-center justify-between">
                             <h2 className="font-extrabold text-emerald-950 text-base">
-                                Buat Setoran Baru
+                                Setoran Bulan Ini
                             </h2>
                             <span className="text-[11px] font-bold text-emerald-700">Form Setor</span>
                         </div>
@@ -86,7 +86,12 @@ export default function SetorPaguyubanIndex({ riwayat_setoran = [], saldo_kas = 
                                 </div>
                             </div>
 
-                            <form onSubmit={submit} className="space-y-5">
+                            {setoran_bulan_ini?.status === 'DITERIMA' ? (
+                                <div className="space-y-2 rounded-2xl border border-emerald-200 bg-emerald-50 p-4 text-sm">
+                                    <p className="font-bold">Setoran bulan ini sudah diterima dan dikunci.</p>
+                                    <Link href={'/bendahara/setor-paguyuban/' + setoran_bulan_ini.id} className="font-semibold underline">Lihat detail setoran</Link>
+                                </div>
+                            ) : <form onSubmit={submit} className="space-y-5">
                                 <div>
                                     <label className="block text-xs font-bold text-emerald-950/70 uppercase tracking-wider mb-2">
                                         Jumlah Setor (Rp) *
@@ -100,7 +105,8 @@ export default function SetorPaguyubanIndex({ riwayat_setoran = [], saldo_kas = 
                                             value={data.total_setor}
                                             onChange={(e) => setData('total_setor', e.target.value)}
                                             placeholder="0"
-                                            min="1"
+                                            min="1000"
+                                            step="0.01"
                                             className="w-full pl-12 pr-4 py-3 border border-emerald-950/15 rounded-2xl focus:border-emerald-600 outline-none font-black text-xl text-emerald-950 bg-emerald-50/30 focus:bg-white transition-colors tabular-nums"
                                             required
                                         />
@@ -130,14 +136,22 @@ export default function SetorPaguyubanIndex({ riwayat_setoran = [], saldo_kas = 
                                     )}
                                 </div>
 
+                                <div>
+                                    <label htmlFor="bukti-setoran" className="mb-2 block text-xs font-bold uppercase tracking-wider">Bukti Setoran</label>
+                                    <input id="bukti-setoran" ref={inputBukti} type="file" accept=".jpg,.jpeg,.png,.pdf" onChange={(event) => setData('bukti_setoran', event.target.files[0] ?? null)} className="w-full rounded-xl border border-emerald-950/15 p-2 text-sm" />
+                                    <p className="mt-1 text-xs text-emerald-950/70">JPG, PNG, atau PDF. Maksimal 5 MB.</p>
+                                    {setoran_bulan_ini?.bukti_url && <a href={setoran_bulan_ini.bukti_url} target="_blank" rel="noreferrer" className="mt-1 inline-block text-xs font-bold text-emerald-800 underline">Lihat bukti yang sudah diunggah</a>}
+                                    {errors.bukti_setoran && <p className="mt-1 text-xs font-bold text-rose-900">{errors.bukti_setoran}</p>}
+                                    {progress && <p role="status" className="mt-1 text-xs">Mengunggah bukti {progress.percentage}%</p>}
+                                </div>
                                 <button
                                     type="submit"
                                     disabled={processing}
                                     className="w-full bg-emerald-600 hover:bg-emerald-700 text-white font-bold py-3 rounded-full shadow-md transition-colors text-xs md:text-sm disabled:opacity-50 cursor-pointer"
                                 >
-                                    {processing ? 'Memproses...' : 'Kirim Setoran Sekarang'}
+                                    {processing ? 'Memproses...' : setoran_bulan_ini ? 'Kirim Ulang Setoran' : 'Kirim Setoran Sekarang'}
                                 </button>
-                            </form>
+                            </form>}
                         </div>
                     </div>
 
@@ -183,13 +197,13 @@ export default function SetorPaguyubanIndex({ riwayat_setoran = [], saldo_kas = 
                                                 {isDiterima && (
                                                     <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-[11px] font-bold bg-emerald-50 text-emerald-700 border border-emerald-200">
                                                         <span className="w-1.5 h-1.5 rounded-full bg-emerald-600" />
-                                                        Diterima
+                                                        Dikonfirmasi
                                                     </span>
                                                 )}
                                                 {isDitolak && (
                                                     <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-[11px] font-bold bg-rose-50 text-rose-900 border border-rose-200">
                                                         <span className="w-1.5 h-1.5 rounded-full bg-rose-800" />
-                                                        Ditolak
+                                                        Perlu diperbaiki
                                                     </span>
                                                 )}
                                                 {!isDiterima && !isDitolak && (
@@ -209,9 +223,12 @@ export default function SetorPaguyubanIndex({ riwayat_setoran = [], saldo_kas = 
                                                         : 'text-emerald-950'
                                                 }`}
                                             >
-                                                {rupiah(r.total_setor)}
+                                                {rupiah(r.total_setor)} <span className="text-xs font-medium">diajukan</span>
                                             </p>
 
+                                            {r.nominal_aktual != null && <p className="mt-1 text-sm font-semibold">Diterima {rupiah(r.nominal_aktual)}</p>}
+                                            {r.catatan_paguyuban && <p className="mt-2 text-sm">Catatan Paguyuban — {r.catatan_paguyuban}</p>}
+                                            <Link href={'/bendahara/setor-paguyuban/' + r.id} className="mt-2 inline-block text-xs font-bold text-emerald-800 underline">Lihat detail setoran</Link>
                                             {r.catatan && (
                                                 <div className="mt-3 p-3 bg-emerald-50/40 rounded-xl border border-emerald-950/10">
                                                     <p className="text-xs text-emerald-950/75 font-medium italic">

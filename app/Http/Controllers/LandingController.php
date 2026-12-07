@@ -2,22 +2,23 @@
 
 namespace App\Http\Controllers;
 
-use Inertia\Inertia;
-use App\Models\Keluarga;
 use App\Models\AnggotaKeluarga;
-use App\Models\SetoranSampah;
+use App\Models\Keluarga;
 use App\Models\Pengaturan;
+use App\Models\Rt;
+use App\Services\JadwalRt;
+use Inertia\Inertia;
+use Inertia\Response;
 
 class LandingController extends Controller
 {
-    public function index()
+    public function index(JadwalRt $jadwal): Response
     {
         $pengaturan = Pengaturan::current();
+        $rt = $this->rtPublik();
 
         $totalKK = Keluarga::where('status', 'AKTIF')->count();
         $totalWarga = AnggotaKeluarga::where('status', 'AKTIF')->count();
-        $totalKgSampah = SetoranSampah::sum('berat_kg');
-        $totalPoin = SetoranSampah::sum('poin_didapat');
 
         return Inertia::render('Landing', [
             'pengaturan' => [
@@ -31,22 +32,29 @@ class LandingController extends Controller
             'statistik' => [
                 'total_kk' => $totalKK,
                 'total_warga' => $totalWarga,
-                'total_kg_sampah' => round($totalKgSampah, 1),
-                'total_poin' => $totalPoin,
+            ],
+            'jadwal' => $rt ? array_map(fn (string $hari, array $waktu) => [
+                'hari' => $hari,
+                'jam' => $waktu['aktif'] ? $waktu['mulai'].'–'.$waktu['selesai'] : null,
+            ], JadwalRt::HARI, $jadwal->baca($rt->id)) : [],
+        ]);
+    }
+
+    public function help(): Response
+    {
+        $rt = $this->rtPublik();
+
+        return Inertia::render('Help', [
+            'whatsapp_pendaftaran' => config('opbm.whatsapp_pendaftaran_rt15'),
+            'pengaturan' => [
+                'wilayah' => $rt?->wilayah() ?? 'RT 15',
+                'alamat_sekretariat' => $rt?->alamat_sekretariat,
             ],
         ]);
     }
 
-    // ⭐ PASTIKAN METHOD INI ADA ⭐
-    public function help()
+    private function rtPublik(): ?Rt
     {
-        $pengaturan = Pengaturan::current();
-
-        return Inertia::render('Help', [
-            'pengaturan' => [
-                'nama_rt' => $pengaturan->nama_rt,
-                'wilayah' => $pengaturan->wilayah(),
-            ]
-        ]);
+        return Rt::where('kode_rt', '15')->where('status', 'AKTIF')->first();
     }
 }

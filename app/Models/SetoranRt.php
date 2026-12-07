@@ -2,8 +2,11 @@
 
 namespace App\Models;
 
-use Illuminate\Database\Eloquent\Model;
+use Carbon\CarbonInterface;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Concerns\HasUuids;
+use Illuminate\Database\Eloquent\Model;
+use Illuminate\Support\Facades\DB;
 
 class SetoranRt extends Model
 {
@@ -31,6 +34,31 @@ class SetoranRt extends Model
         'tgl_setor' => 'datetime',
         'tgl_konfirmasi' => 'datetime',
     ];
+
+    public function scopePeriode(Builder $query, CarbonInterface $bulan): Builder
+    {
+        return $query->where('bulan', '>=', $bulan->copy()->startOfMonth()->toDateString())
+            ->where('bulan', '<', $bulan->copy()->startOfMonth()->addMonth()->toDateString());
+    }
+
+    public function scopeJumlahDiterima(Builder $query): float
+    {
+        return (float) $query->where('status', 'DITERIMA')
+            ->sum(DB::raw('COALESCE(nominal_aktual, total_disetor)'));
+    }
+
+    public function nominalDiterima(): ?float
+    {
+        return $this->status === 'DITERIMA' ? (float) ($this->nominal_aktual ?? $this->total_disetor) : null;
+    }
+
+    public function versi(): string
+    {
+        return hash('sha256', json_encode($this->only([
+            'id', 'status', 'total_disetor', 'nominal_aktual', 'bukti_setoran',
+            'catatan_rt', 'catatan_paguyuban', 'tgl_setor', 'tgl_konfirmasi',
+        ]), JSON_THROW_ON_ERROR));
+    }
 
     public function rt()
     {

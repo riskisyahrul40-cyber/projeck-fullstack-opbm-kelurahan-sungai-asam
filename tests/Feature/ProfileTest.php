@@ -4,96 +4,65 @@ namespace Tests\Feature;
 
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Inertia\Testing\AssertableInertia;
+use PHPUnit\Framework\Attributes\DataProvider;
 use Tests\TestCase;
 
 class ProfileTest extends TestCase
 {
     use RefreshDatabase;
 
-    public function test_profile_page_is_displayed(): void
+    public function test_resident_can_view_their_profile(): void
     {
         $user = User::factory()->create();
 
-        $response = $this
-            ->actingAs($user)
-            ->get('/profile');
-
-        $response->assertOk();
+        $this->actingAs($user)->get('/warga/profil')->assertOk()
+            ->assertInertia(fn (AssertableInertia $page) => $page->component('Warga/Profil/Index')->where('user.id', $user->id));
     }
 
-    public function test_profile_information_can_be_updated(): void
+    public function test_resident_can_update_their_profile(): void
     {
         $user = User::factory()->create();
 
-        $response = $this
-            ->actingAs($user)
-            ->patch('/profile', [
-                'name' => 'Test User',
-                'email' => 'test@example.com',
-            ]);
+        $this->actingAs($user)->from('/warga/profil')->put('/warga/profil/update', [
+            'nama' => 'Warga Uji',
+            'email' => $user->email,
+        ])->assertSessionHasNoErrors()->assertRedirect('/warga/profil');
 
-        $response
-            ->assertSessionHasNoErrors()
-            ->assertRedirect('/profile');
+        $this->assertSame('Warga Uji', $user->fresh()->nama);
 
-        $user->refresh();
-
-        $this->assertSame('Test User', $user->name);
-        $this->assertSame('test@example.com', $user->email);
-        $this->assertNull($user->email_verified_at);
+        $this->get('/warga/profil')->assertInertia(fn (AssertableInertia $page) => $page
+            ->hasFlash('hasilTindakan', ['jenis' => 'success', 'pesan' => 'Informasi profil berhasil diperbarui.']));
+        $this->get('/warga/profil')->assertInertia(fn (AssertableInertia $page) => $page
+            ->missingFlash('hasilTindakan'));
     }
 
-    public function test_email_verification_status_is_unchanged_when_the_email_address_is_unchanged(): void
+    #[DataProvider('aktorProfil')]
+    public function test_each_actor_receives_the_same_flash_format(string $role, string $url): void
     {
-        $user = User::factory()->create();
-
-        $response = $this
-            ->actingAs($user)
-            ->patch('/profile', [
-                'name' => 'Test User',
-                'email' => $user->email,
-            ]);
-
-        $response
-            ->assertSessionHasNoErrors()
-            ->assertRedirect('/profile');
-
-        $this->assertNotNull($user->refresh()->email_verified_at);
+        $this->actingAs(User::factory()->make(['role' => $role]))
+            ->withSession(['error' => 'Data belum bisa disimpan.'])
+            ->get($url)
+            ->assertInertia(fn (AssertableInertia $page) => $page
+                ->hasFlash('hasilTindakan', ['jenis' => 'error', 'pesan' => 'Data belum bisa disimpan.']));
     }
 
-    public function test_user_can_delete_their_account(): void
+    public static function aktorProfil(): array
     {
-        $user = User::factory()->create();
-
-        $response = $this
-            ->actingAs($user)
-            ->delete('/profile', [
-                'password' => 'password',
-            ]);
-
-        $response
-            ->assertSessionHasNoErrors()
-            ->assertRedirect('/');
-
-        $this->assertGuest();
-        $this->assertNull($user->fresh());
+        return [
+            'Paguyuban' => ['paguyuban', '/admin/profil'],
+            'Bendahara' => ['bendahara', '/bendahara/profil'],
+            'Warga' => ['warga', '/warga/profil'],
+        ];
     }
 
-    public function test_correct_password_must_be_provided_to_delete_account(): void
+    public function test_profiles_require_login(): void
     {
-        $user = User::factory()->create();
+        $this->get('/warga/profil')->assertRedirect('/login');
+    }
 
-        $response = $this
-            ->actingAs($user)
-            ->from('/profile')
-            ->delete('/profile', [
-                'password' => 'wrong-password',
-            ]);
-
-        $response
-            ->assertSessionHasErrors('password')
-            ->assertRedirect('/profile');
-
-        $this->assertNotNull($user->fresh());
+    public function test_resident_cannot_open_the_bendahara_profile(): void
+    {
+        $this->actingAs(User::factory()->create())->get('/bendahara/profil')->assertForbidden();
     }
 }

@@ -8,7 +8,7 @@
 
     <!-- ⭐ SCRIPT MIDTRANS SNAP ⭐ -->
     <script type="text/javascript"
-            src="https://app.sandbox.midtrans.com/snap/snap.js"
+            src="{{ config('midtrans.is_production') ? 'https://app.midtrans.com' : 'https://app.sandbox.midtrans.com' }}/snap/snap.js"
             data-client-key="{{ config('midtrans.client_key') }}"></script>
 
     @viteReactRefresh

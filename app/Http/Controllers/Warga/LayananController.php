@@ -3,40 +3,40 @@
 namespace App\Http\Controllers\Warga;
 
 use App\Http\Controllers\Controller;
-use Inertia\Inertia;
-use App\Models\User;
 use App\Models\Pengumuman;
+use App\Models\User;
+use App\Services\JadwalRt;
+use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Storage;
+use Illuminate\Support\Str;
+use Inertia\Inertia;
+use Inertia\Response;
+use Symfony\Component\HttpFoundation\StreamedResponse;
 
 class LayananController extends Controller
 {
-    public function jadwal()
+    public function jadwal(JadwalRt $jadwal): Response
     {
+        $user = auth()->user();
+        $rtId = $user->rt_id ?? $user->keluarga?->rt_id;
+        $hari = $jadwal->baca($rtId);
+
         return Inertia::render('Warga/Layanan/Jadwal', [
-            'jadwal' => [
-                'jam_mulai' => '07:00',
-                'jam_selesai' => '10:00',
-                'zona_waktu' => 'WIB',
-                'hari' => [
-                    ['nama' => 'Senin', 'aktif' => true],
-                    ['nama' => 'Selasa', 'aktif' => true],
-                    ['nama' => 'Rabu', 'aktif' => true],
-                    ['nama' => 'Kamis', 'aktif' => true],
-                    ['nama' => 'Jumat', 'aktif' => true],
-                    ['nama' => 'Sabtu', 'aktif' => true],
-                    ['nama' => 'Minggu', 'aktif' => true],
-                ],
-                'jenis_dijemput' => [
-                    ['nama' => 'Organik', 'icon' => '🍃', 'contoh' => 'Sisa makanan, daun, sayur'],
-                    ['nama' => 'Anorganik', 'icon' => '♻️', 'contoh' => 'Plastik, kertas, kaleng'],
-                    ['nama' => 'Residu', 'icon' => '📦', 'contoh' => 'Pampers, tisu, styrofoam'],
-                ],
-                'tips' => [
-                    'Pilah sampah dari rumah sebelum dijemput',
-                    'Gunakan kantong terpisah untuk setiap jenis sampah',
-                    'Letakkan di depan rumah maksimal jam 06:30 pagi',
-                    'Penjemputan dilakukan 7 hari seminggu tanpa libur',
-                ],
-            ],
+            'jadwal' => array_map(fn ($nama, $waktu) => [
+                'hari' => $nama,
+                'aktif' => $waktu['aktif'],
+                'jam' => $waktu['mulai'].' - '.$waktu['selesai'],
+                'terpadu' => $nama === 'Jumat' && $waktu['aktif'],
+            ], JadwalRt::HARI, $hari),
+            'undangan' => Pengumuman::terbitUntuk($rtId)->whereNotNull('undangan_path')
+                ->where('tanggal_kegiatan', '>=', today()->toDateString())
+                ->orderBy('tanggal_kegiatan')->orderByDesc('tgl_publish')->orderByDesc('id')->limit(30)->get()
+                ->map(fn (Pengumuman $item) => [
+                    'id' => $item->id,
+                    'judul' => $item->judul,
+                    ...$this->dataUndangan($item),
+                ]),
         ]);
     }
 
@@ -52,37 +52,59 @@ class LayananController extends Controller
         ]);
     }
 
-    public function kontak()
+    public function kontak(Request $request): Response
     {
-        $rtId = auth()->user()->rt_id;
-
-        $pengurus = User::where('rt_id', $rtId)
-            ->whereIn('role', ['admin', 'bendahara', 'sekretaris', 'petugas_cash'])
-            ->where('status', 'AKTIF')
+        $user = $request->user();
+        $rt = $user->rt ?? $user->keluarga?->rt;
+        $pengurus = User::where('status', 'AKTIF')
+            ->where(function (Builder $query) use ($rt): void {
+                $query->where('role', 'paguyuban');
+                if ($rt) {
+                    $query->orWhere(fn (Builder $rtQuery) => $rtQuery->where('rt_id', $rt->id)
+                        ->whereIn('role', ['admin', 'bendahara', 'sekretaris', 'petugas_cash']));
+                }
+            })
             ->orderByRaw("CASE role WHEN 'admin' THEN 1 WHEN 'bendahara' THEN 2 WHEN 'sekretaris' THEN 3 WHEN 'petugas_cash' THEN 4 ELSE 5 END")
+            ->orderBy('nama')
             ->get()
-            ->map(fn ($u) => [
-                'id' => $u->id,
-                'nama' => $u->nama,
-                'no_hp' => $u->no_hp,
-                'role' => $u->role,
-                'label_role' => $u->labelRole(),
-                'foto_profil' => $u->foto_profil,
-            ]);
+            ->map(function (User $pengurus) use ($rt): array {
+                $nomorKontak = $pengurus->isAdmin() && $rt?->kode_rt === '15'
+                    ? config('opbm.whatsapp_pendaftaran_rt15')
+                    : $pengurus->no_hp;
+                $nomorWhatsApp = $this->nomorWhatsApp($nomorKontak);
+
+                return [
+                    'id' => $pengurus->id,
+                    'nama' => $pengurus->nama,
+                    'no_hp' => $nomorWhatsApp ? '+'.$nomorWhatsApp : null,
+                    'role' => $pengurus->role,
+                    'label_role' => $pengurus->labelRole(),
+                    'whatsapp_url' => $nomorWhatsApp ? 'https://wa.me/'.$nomorWhatsApp : null,
+                ];
+            });
 
         return Inertia::render('Warga/Layanan/Kontak', ['pengurus' => $pengurus]);
     }
 
-    public function pengumuman()
+    private function nomorWhatsApp(?string $nomor): ?string
     {
-        $rtId = auth()->user()->rt_id;
+        $nomor = preg_replace('/[\s().-]+/', '', trim($nomor ?? ''));
 
-        $pengumuman = Pengumuman::with('dibuatOleh')
-            ->where('rt_id', $rtId)
-            ->where('status', 'AKTIF')
+        return preg_match('/^(?:\+62|0062|62|0)?(8[0-9]{8,11})$/D', $nomor, $bagian)
+            ? '62'.$bagian[1]
+            : null;
+    }
+
+    public function pengumuman(): Response
+    {
+        $user = auth()->user();
+        $rtId = $user->rt_id ?? $user->keluarga?->rt_id;
+
+        $pengumuman = Pengumuman::terbitUntuk($rtId)->with('dibuatOleh')
             ->orderByDesc('is_penting')
             ->orderByDesc('tgl_publish')
-            ->get()
+            ->orderByDesc('id')
+            ->limit(50)->get()
             ->map(fn ($p) => [
                 'id' => $p->id,
                 'judul' => $p->judul,
@@ -94,9 +116,37 @@ class LayananController extends Controller
                 'tgl_publish' => $p->tgl_publish->diffForHumans(),
                 'tgl_publish_format' => $p->tgl_publish->translatedFormat('d F Y'),
                 'dibuat_oleh' => $p->dibuatOleh?->nama ?? 'Pengurus RT',
+                'undangan' => $p->undangan_path ? $this->dataUndangan($p) : null,
             ]);
 
         return Inertia::render('Warga/Layanan/Pengumuman', ['pengumuman' => $pengumuman]);
+    }
+
+    public function undangan(Request $request, string $id): StreamedResponse
+    {
+        $user = $request->user();
+        $item = Pengumuman::terbitUntuk($user->rt_id ?? $user->keluarga?->rt_id)
+            ->whereNotNull('undangan_path')->findOrFail($id);
+        $disk = Storage::disk('local');
+        abort_unless($disk->exists($item->undangan_path), 404);
+
+        return $disk->response(
+            $item->undangan_path,
+            (Str::slug($item->judul) ?: 'undangan').'.pdf',
+            ['Content-Type' => 'application/pdf', 'X-Content-Type-Options' => 'nosniff', 'Cache-Control' => 'private, no-store'],
+            $request->boolean('unduh') ? 'attachment' : 'inline',
+        );
+    }
+
+    /** @return array{nama: string, tanggal: ?string, lihat: string, unduh: string} */
+    private function dataUndangan(Pengumuman $item): array
+    {
+        return [
+            'nama' => $item->nama_undangan,
+            'tanggal' => $item->tanggal_kegiatan?->translatedFormat('d F Y'),
+            'lihat' => route('warga.layanan.pengumuman.undangan', ['id' => $item->id], absolute: false),
+            'unduh' => route('warga.layanan.pengumuman.undangan', ['id' => $item->id, 'unduh' => 1], absolute: false),
+        ];
     }
 
     public function faq()
@@ -140,7 +190,7 @@ class LayananController extends Controller
                     'Fotokopi Kartu Keluarga (KK) (1 lembar)',
                     'Surat Pengantar dari RT/RW setempat',
                     'Foto bagian depan rumah (jika diperlukan)',
-                ]
+                ],
             ],
             [
                 'id' => 2,
@@ -152,7 +202,7 @@ class LayananController extends Controller
                     'Fotokopi Kartu Keluarga (KK)',
                     'Surat Pengantar dari RT/RW',
                     'Bukti pendukung (misal: tagihan listrik, kondisi rumah)',
-                ]
+                ],
             ],
             [
                 'id' => 3,
@@ -164,7 +214,7 @@ class LayananController extends Controller
                     'Fotokopi Kartu Keluarga (KK)',
                     'Surat Pengantar dari RT/RW',
                     'Foto tempat usaha / barang dagangan',
-                ]
+                ],
             ],
             [
                 'id' => 4,
@@ -176,7 +226,7 @@ class LayananController extends Controller
                     'Fotokopi Kartu Keluarga (KK)',
                     'Fotokopi Akta Kelahiran / Ijazah terakhir',
                     'Surat Pengantar dari RT/RW setempat',
-                ]
+                ],
             ],
             [
                 'id' => 5,
@@ -188,12 +238,12 @@ class LayananController extends Controller
                     'Fotokopi Kartu Keluarga (KK)',
                     'Fotokopi Surat Keterangan Lahir dari Bidan / Rumah Sakit',
                     'Fotokopi Akta Nikah Orang Tua',
-                ]
+                ],
             ],
         ];
 
         return Inertia::render('Warga/Layanan/Surat', [
-            'surats' => $surats
+            'surats' => $surats,
         ]);
     }
 }

@@ -3,20 +3,22 @@
 namespace App\Http\Controllers\Auth;
 
 use App\Http\Controllers\Controller;
+use App\Models\AnggotaKeluarga;
+use App\Models\User;
+use App\Services\TagihanService;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\RateLimiter;
 use Inertia\Inertia;
-use App\Models\AnggotaKeluarga;
-use App\Models\User;
-use App\Services\TagihanService;
 
 class RegisterController extends Controller
 {
     public function showRegisterForm()
     {
-        return Inertia::render('Auth/Register');
+        return Inertia::render('Auth/Register', [
+            'whatsapp_pendaftaran' => config('opbm.whatsapp_pendaftaran_rt15'),
+        ]);
     }
 
     public function cekNik(Request $request)
@@ -27,7 +29,7 @@ class RegisterController extends Controller
             'nik.digits' => 'NIK harus 16 digit angka',
         ]);
 
-        $key = 'cekNik:' . $request->ip();
+        $key = 'cekNik:'.$request->ip();
         if (RateLimiter::tooManyAttempts($key, 10)) {
             return response()->json([
                 'valid' => false,
@@ -45,24 +47,21 @@ class RegisterController extends Controller
             ->first();
 
         // KASUS 1: NIK tidak ada di sistem
-        if (!$anggota) {
+        if (! $anggota) {
             return response()->json([
                 'valid' => false,
                 'pesan' => 'NIK belum terdaftar di sistem OPBM.',
-                'detail' => 'Silakan hubungi Bendahara RT Anda untuk mendaftarkan NIK terlebih dahulu.',
+                'detail' => 'Silakan hubungi Ketua RT Anda untuk mendaftarkan NIK terlebih dahulu.',
                 'aksi' => 'hubungi_rt',
-                'kontak' => $this->getKontakBendahara(),
             ]);
         }
 
-        // KASUS 2: KK nonaktif
-        if ($anggota->keluarga->status !== 'AKTIF') {
+        if ($anggota->status !== 'AKTIF' || $anggota->keluarga->status !== 'AKTIF') {
             return response()->json([
                 'valid' => false,
-                'pesan' => 'Data keluarga Anda tidak aktif di sistem.',
-                'detail' => 'Hubungi Bendahara RT Anda.',
+                'pesan' => 'Data kependudukan Anda tidak aktif di sistem.',
+                'detail' => 'Silakan hubungi Ketua RT Anda untuk memeriksa data keluarga.',
                 'aksi' => 'hubungi_rt',
-                'kontak' => $this->getKontakBendahara(),
             ]);
         }
 
@@ -121,12 +120,12 @@ class RegisterController extends Controller
             ->with('keluarga')
             ->first();
 
-        if (!$anggota) {
-            return back()->withErrors(['nik' => 'NIK belum terdaftar. Hubungi Bendahara RT.']);
+        if (! $anggota) {
+            return back()->withErrors(['nik' => 'NIK belum terdaftar. Hubungi Ketua RT.']);
         }
 
-        if ($anggota->keluarga->status !== 'AKTIF') {
-            return back()->withErrors(['nik' => 'Data tidak aktif. Hubungi Bendahara RT.']);
+        if ($anggota->status !== 'AKTIF' || $anggota->keluarga->status !== 'AKTIF') {
+            return back()->withErrors(['nik' => 'Data tidak aktif. Hubungi Ketua RT.']);
         }
 
         if (User::where('anggota_id', $anggota->id)->exists()) {
@@ -145,7 +144,7 @@ class RegisterController extends Controller
         ]);
 
         // Auto-generate tagihan bulan ini untuk KK-nya (jika belum ada)
-        $tagihanService = new TagihanService();
+        $tagihanService = new TagihanService;
         $tagihanService->pastikanTagihanBulanIni($anggota->keluarga);
 
         // Auto-login
@@ -156,40 +155,24 @@ class RegisterController extends Controller
             ->with('success', 'Registrasi berhasil! Selamat datang di OPBM.');
     }
 
-    private function getKontakBendahara(): ?array
-    {
-        $bendahara = User::where('role', 'bendahara')
-            ->where('status', 'AKTIF')
-            ->first();
-
-        if (!$bendahara) {
-            return null;
-        }
-
-        return [
-            'nama' => $bendahara->nama,
-            'no_hp' => $bendahara->no_hp,
-        ];
-    }
-
     /**
      * Label peran untuk pesan cek NIK
      */
     private function getLabelPeran(AnggotaKeluarga $anggota): string
     {
         $hubungan = strtolower($anggota->hubungan);
-        
+
         if ($anggota->peran === 'KEPALA_KELUARGA') {
             return $anggota->keluarga->tipe_keluarga === 'RUMAH_KOS'
                 ? "Pemilik Kos {$anggota->keluarga->nama_kk}"
                 : "Kepala Keluarga {$anggota->keluarga->nama_kk}";
         }
-        
+
         if ($anggota->peran === 'ANAK_KOS') {
             return "Anak Kos di {$anggota->keluarga->nama_kk}";
         }
 
         // Mengembalikan format: "Istri dari KK Bapak Adit"
-        return ucfirst($hubungan) . " dari KK {$anggota->keluarga->nama_kk}";
+        return ucfirst($hubungan)." dari KK {$anggota->keluarga->nama_kk}";
     }
 }

@@ -3,23 +3,35 @@
 namespace App\Http\Controllers\Bendahara;
 
 use App\Http\Controllers\Controller;
-use Illuminate\Http\Request;
-use Inertia\Inertia;
 use App\Models\Iuran;
 use App\Models\Keluarga;
 use App\Services\TagihanService;
 use Carbon\Carbon;
+use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\ValidationException;
+use Inertia\Inertia;
 
 class IuranController extends Controller
 {
     public function index(Request $request, TagihanService $tagihanService)
     {
         $rtId = Auth::user()->rt_id;
-        $bulan = $request->input('bulan') ? Carbon::parse($request->input('bulan'))->startOfMonth() : Carbon::now()->startOfMonth();
-        $filterJenis = $request->input('jenis', 'ALL');
+        abort_unless($rtId, 403);
 
-        $tagihanService->generateBulanan($bulan->format('Y-m'));
+        $filter = $request->validate([
+            'bulan' => 'nullable|date_format:Y-m',
+            'jenis' => 'nullable|string|max:50',
+            'status' => 'nullable|in:ALL,BELUM,MENUNGGU_VERIFIKASI,LUNAS,DITOLAK,DIBATALKAN',
+            'q' => 'nullable|string|max:150',
+        ]);
+        $bulan = isset($filter['bulan']) ? Carbon::createFromFormat('!Y-m', $filter['bulan']) : now()->startOfMonth();
+        $filterJenis = $filter['jenis'] ?? 'ALL';
+        $filterStatus = $filter['status'] ?? 'ALL';
+        $pencarian = $filter['q'] ?? '';
+
+        $tagihanService->generateBulanan($bulan->format('Y-m'), $rtId);
 
         $semuaWarga = Keluarga::with('anggota')
             ->where('rt_id', $rtId)
@@ -27,7 +39,7 @@ class IuranController extends Controller
             ->orderBy('nama_kk')
             ->get()
             ->map(function ($kk) use ($bulan, $filterJenis) {
-                
+
                 $queryIuran = Iuran::where('keluarga_id', $kk->id)
                     ->whereMonth('bulan', $bulan->month)
                     ->whereYear('bulan', $bulan->year);
@@ -47,23 +59,49 @@ class IuranController extends Controller
                     'nik_kk' => $kk->nik_kk,
                     'tipe' => $kk->tipe_keluarga === 'RUMAH_KOS' ? 'Kos' : 'Biasa',
                     'iuran_id' => $iuran ? $iuran->id : null,
+                    'jenis' => $iuran?->jenis,
+                    'judul' => $iuran?->judul,
+                    'keterangan' => $iuran?->keterangan,
+                    'jatuh_tempo' => $iuran?->jatuh_tempo?->toDateString(),
+                    'tgl_bayar_raw' => $iuran?->tgl_bayar?->format('Y-m-d\TH:i'),
                     'status' => $iuran ? $iuran->status : 'BELUM_BAYAR',
                     'jumlah' => $iuran ? (float) $iuran->jumlah : (float) $nominalWajib,
                     'metode' => $iuran ? $iuran->metode : null,
                     'bukti_bayar_url' => $iuran ? $iuran->bukti_bayar_url : null,
-                    'anggota' => $kk->anggota ? $kk->anggota->map(fn($a) => [
+                    'anggota' => $kk->anggota ? $kk->anggota->map(fn ($a) => [
                         'id' => $a->id, 'nama' => $a->nama, 'nik' => $a->nik, 'peran' => $a->peran,
                     ]) : [],
                 ];
             });
 
-        $query = Iuran::with('keluarga')
-            ->whereHas('keluarga', fn($q) => $q->where('rt_id', $rtId))
-            ->whereMonth('bulan', $bulan->month)
-            ->whereYear('bulan', $bulan->year);
+        $query = Iuran::termasukDibatalkan()->with('keluarga')
+            ->whereHas('keluarga', fn ($q) => $q->where('rt_id', $rtId))
+            ->where('bulan', '>=', $bulan->toDateString())
+            ->where('bulan', '<', $bulan->copy()->addMonth()->toDateString());
 
         if ($filterJenis !== 'ALL') {
             $query->where('jenis', $filterJenis);
+        }
+
+        if ($filterStatus === 'DIBATALKAN') {
+            $query->whereNotNull('dibatalkan_pada');
+        } elseif ($filterStatus !== 'ALL') {
+            $query->whereNull('dibatalkan_pada')
+                ->whereIn('status', $filterStatus === 'BELUM' ? ['BELUM', 'BELUM_BAYAR'] : [$filterStatus]);
+        }
+
+        if ($pencarian !== '') {
+            $pola = '%'.strtr(mb_strtolower($pencarian), ['!' => '!!', '%' => '!%', '_' => '!_']).'%';
+            $query->where(function ($tagihan) use ($pola) {
+                $tagihan->whereRaw("LOWER(judul) LIKE ? ESCAPE '!'", [$pola])
+                    ->orWhereRaw("LOWER(keterangan) LIKE ? ESCAPE '!'", [$pola])
+                    ->orWhereHas('keluarga', fn ($kk) => $kk
+                        ->whereRaw("LOWER(nama_kk) LIKE ? ESCAPE '!'", [$pola])
+                        ->orWhereRaw("nik_kk LIKE ? ESCAPE '!'", [$pola])
+                        ->orWhereHas('anggota', fn ($anggota) => $anggota
+                            ->whereRaw("LOWER(nama) LIKE ? ESCAPE '!'", [$pola])
+                            ->orWhereRaw("nik LIKE ? ESCAPE '!'", [$pola])));
+            });
         }
 
         $riwayat = $query->orderBy('created_at', 'desc')->get()->map(fn ($i) => [
@@ -73,30 +111,37 @@ class IuranController extends Controller
             'nik_kk' => $i->keluarga?->nik_kk ?? '-',
             'jenis' => $i->jenis,
             'judul' => $i->judul,
+            'keterangan' => $i->keterangan,
             'icon_jenis' => $i->iconJenis(),
             'nama_lengkap' => $i->namaLengkap(),
             'bulan_label' => $i->bulan->translatedFormat('F Y'),
             'jumlah' => (float) $i->jumlah,
-            'status' => $i->status,
-            'metode' => $i->metode,
+            'status' => $i->dibatalkan_pada ? 'DIBATALKAN' : $i->status,
+            'jatuh_tempo' => $i->jatuh_tempo?->toDateString(),
+            'alasan_pembatalan' => $i->alasan_pembatalan,
+            'metode' => $i->metode ?? $i->payment_type,
             'bukti_bayar_url' => $i->bukti_bayar_url,
             'tgl_bayar' => $i->tgl_bayar?->format('d/m/Y H:i'),
-            'updated_at' => $i->updated_at?->toIso8601String(), // ⭐ Tambahan untuk cadangan di frontend
+            'tgl_bayar_raw' => $i->tgl_bayar?->format('Y-m-d\TH:i'),
+            'waktu_pembayaran' => $i->waktuPembayaran()?->locale('id')->translatedFormat('j F Y, H:i:s'),
+            'waktu_konfirmasi' => ! $i->tgl_bayar && $i->tgl_verifikasi !== null,
         ]);
 
         return Inertia::render('Bendahara/Iuran/Index', [
-            'iuran' => $riwayat, 
-            'semua_warga' => $semuaWarga, 
+            'iuran' => $riwayat,
+            'semua_warga' => $semuaWarga,
             'bulan' => $bulan->format('Y-m'),
             'bulan_label' => $bulan->translatedFormat('F Y'),
             'filter_jenis' => $filterJenis,
+            'filter_status' => $filterStatus,
+            'pencarian' => $pencarian,
         ]);
     }
 
     public function show($id)
     {
         $rtId = Auth::user()->rt_id;
-        $keluarga = Keluarga::with(['anggota', 'iuran' => fn($q) => $q->orderBy('created_at', 'desc')])
+        $keluarga = Keluarga::with(['anggota', 'iuran' => fn ($q) => $q->termasukDibatalkan()->orderBy('created_at', 'desc')])
             ->where('rt_id', $rtId)->findOrFail($id);
 
         $rt = Auth::user()->rt;
@@ -111,15 +156,16 @@ class IuranController extends Controller
                 'alamat' => $keluarga->alamatLengkap(),
                 'no_hp' => $keluarga->no_hp ?? '-',
                 'nominal_wajib' => (float) $nominalWajib,
-                'anggota' => $keluarga->anggota->map(fn($a) => [
+                'anggota' => $keluarga->anggota->map(fn ($a) => [
                     'id' => $a->id, 'nama' => $a->nama, 'nik' => $a->nik, 'peran' => $a->peran,
                 ]),
-                'iuran' => $keluarga->iuran->map(fn($i) => [
+                'iuran' => $keluarga->iuran->map(fn ($i) => [
                     'id' => $i->id, 'judul' => $i->judul, 'bulan' => $i->bulan->translatedFormat('F Y'),
-                    'jumlah' => (float) $i->jumlah, 'status' => $i->status, 'metode' => $i->metode,
+                    'jumlah' => (float) $i->jumlah, 'status' => $i->dibatalkan_pada ? 'DIBATALKAN' : $i->status, 'metode' => $i->metode,
                     'tgl_bayar' => $i->tgl_bayar?->format('d/m/Y H:i'),
-                ])
-            ]
+                    'tgl_bayar_raw' => $i->tgl_bayar?->format('Y-m-d\TH:i'),
+                ]),
+            ],
         ]);
     }
 
@@ -144,162 +190,193 @@ class IuranController extends Controller
     {
         $validated = $request->validate([
             'target_type' => 'required|in:ALL,SPECIFIC',
-            'keluarga_id' => 'required_if:target_type,SPECIFIC',
-            'jenis' => 'required|string',
-            'judul' => 'required|string',
-            'jumlah' => 'required|numeric',
-            'keterangan' => 'nullable|string',
+            'keluarga_id' => 'required_if:target_type,SPECIFIC|nullable|uuid',
+            'jenis' => 'required|string|max:50',
+            'judul' => 'required|string|max:255',
+            'jumlah' => 'required|numeric|min:0.01|max:99999999.99',
+            'keterangan' => 'required_if:jenis,DENDA|nullable|string|max:2000',
             'bulan' => 'required|date_format:Y-m',
+            'jatuh_tempo' => 'nullable|date_format:Y-m-d',
+            'referensi_penerbitan' => 'nullable|regex:/^[a-f0-9]{32}$/D',
         ]);
 
-        $rtId = Auth::user()->rt_id;
+        $rtId = $request->user()->rt_id;
+        abort_unless($rtId, 403);
         $bulan = Carbon::parse($validated['bulan'])->startOfMonth();
-        $count = 0;
+        $denda = $validated['jenis'] === 'DENDA';
+        $referensi = $denda ? ($validated['referensi_penerbitan'] ?? null) : null;
 
-        if ($validated['target_type'] === 'ALL') {
-            $wargaIds = Keluarga::where('rt_id', $rtId)->where('status', 'AKTIF')->pluck('id');
-        } else {
-            $wargaIds = [$validated['keluarga_id']];
-        }
+        [$count, $sasaran] = DB::transaction(function () use ($rtId, $bulan, $validated, $denda, $referensi) {
+            $warga = Keluarga::where('rt_id', $rtId)->where('status', 'AKTIF')->orderBy('id')->lockForUpdate();
+            $keluargaIds = $validated['target_type'] === 'SPECIFIC'
+                ? [$warga->findOrFail($validated['keluarga_id'])->id]
+                : $warga->pluck('id');
 
-        foreach ($wargaIds as $kkId) {
-            $exists = Iuran::where('keluarga_id', $kkId)
-                ->where('jenis', $validated['jenis'])
-                ->whereMonth('bulan', $bulan->month)
-                ->whereYear('bulan', $bulan->year)
-                ->exists();
-
-            if (!$exists) {
-                Iuran::create([
-                    'rt_id' => $rtId,
-                    'keluarga_id' => $kkId,
+            $count = 0;
+            foreach ($keluargaIds as $keluargaId) {
+                $data = [
+                    'keluarga_id' => $keluargaId,
                     'jenis' => $validated['jenis'],
-                    'judul' => $validated['judul'],
-                    'keterangan' => $validated['keterangan'],
                     'bulan' => $bulan,
+                    'jatuh_tempo' => $validated['jatuh_tempo'] ?? null,
+                    'rt_id' => $rtId,
+                    'judul' => $validated['judul'],
+                    'keterangan' => $validated['keterangan'] ?? null,
                     'jumlah' => $validated['jumlah'],
                     'status' => 'BELUM',
                     'dicatat_oleh' => Auth::id(),
-                ]);
-                $count++;
+                ];
+
+                $iuran = match (true) {
+                    ! $denda => Iuran::firstOrCreate(
+                        ['keluarga_id' => $keluargaId, 'jenis' => $validated['jenis'], 'bulan' => $bulan],
+                        $data,
+                    ),
+                    $referensi !== null => Iuran::termasukDibatalkan()->firstOrCreate(
+                        ['keluarga_id' => $keluargaId, 'referensi_penerbitan' => $referensi],
+                        $data,
+                    ),
+                    default => Iuran::create($data),
+                };
+                $count += (int) $iuran->wasRecentlyCreated;
             }
+
+            return [$count, count($keluargaIds)];
+        });
+
+        $tujuan = redirect()->route('bendahara.iuran.index', ['bulan' => $validated['bulan'], 'jenis' => $validated['jenis']]);
+
+        if ($sasaran === 0) {
+            return back()->withInput()->with('error', 'Tagihan belum dibuat karena tidak ada keluarga aktif yang dituju.');
         }
 
-        return redirect()->route('bendahara.iuran.index')->with('success', "$count tagihan berhasil dibuat dan didistribusikan.");
+        if ($count === 0) {
+            return $denda
+                ? $tujuan->with('success', 'Denda dari pengiriman ini sudah diterbitkan.')
+                : back()->withInput()->with('error', 'Tagihan dengan jenis dan bulan tersebut sudah ada untuk semua keluarga yang dipilih.');
+        }
+
+        $label = $denda ? 'denda' : 'tagihan';
+        $dilewati = $sasaran - $count;
+        $pesan = "$count $label berhasil diterbitkan.";
+        if ($dilewati > 0) {
+            $pesan .= " $dilewati keluarga sudah memiliki tagihan dari penerbitan ini.";
+        }
+
+        return $tujuan->with('success', $pesan);
     }
 
-    public function generate(Request $request) 
-    { 
-        return back()->with('info', 'Sistem sudah membuat tagihan secara otomatis.'); 
+    public function generate(Request $request)
+    {
+        return back()->with('info', 'Sistem sudah membuat tagihan secara otomatis.');
     }
-    
+
+    public function storeTagihanMassal(Request $request)
+    {
+        $request->merge(['target_type' => 'ALL']);
+
+        return $this->storeManual($request);
+    }
+
     public function storeCash(Request $request)
     {
         $validated = $request->validate([
             'keluarga_id' => 'required|exists:keluarga,id',
             'jumlah' => 'required|numeric',
-            'bulan' => 'nullable', // Bisa string (lama) atau array (baru)
+            'bulan' => 'nullable',
             'metode' => 'nullable|in:CASH,TRANSFER,QRIS',
-            'tgl_bayar' => 'nullable|date', // ⭐ Tambahkan validasi tanggal
+            'tgl_bayar' => 'nullable|date',
         ]);
 
-        $rtId = Auth::user()->rt_id;
-        $metode = $validated['metode'] ?? 'CASH';
-        
-        // ⭐ Gunakan tanggal dari frontend, kalau kosong pakai waktu sekarang
-        $tglBayar = $validated['tgl_bayar'] ?? now(); 
-        $count = 0;
+        $rtId = $request->user()->rt_id;
+        abort_unless($rtId, 403);
+        $bulanDipilih = (array) ($validated['bulan'] ?? [now()->format('Y-m')]);
 
-        // Jika bulan dikirim sebagai array (dari modal multi-bulan)
-        if (is_array($validated['bulan'] ?? null)) {
-            foreach ($validated['bulan'] as $b) {
-                $bulan = Carbon::parse($b)->startOfMonth();
-                $iuran = Iuran::firstOrCreate(
-                    ['keluarga_id' => $validated['keluarga_id'], 'jenis' => 'IURAN_SAMPAH', 'bulan' => $bulan],
-                    ['rt_id' => $rtId, 'judul' => 'Iuran Sampah', 'jumlah' => $validated['jumlah']]
+        DB::transaction(function () use ($validated, $rtId, $bulanDipilih) {
+            $keluarga = Keluarga::where('rt_id', $rtId)->lockForUpdate()->findOrFail($validated['keluarga_id']);
+            foreach ($bulanDipilih as $bulan) {
+                $iuran = $keluarga->iuran()->termasukDibatalkan()->firstOrNew(
+                    ['jenis' => 'IURAN_SAMPAH', 'bulan' => Carbon::parse($bulan)->startOfMonth()],
+                    ['rt_id' => $rtId, 'judul' => 'Iuran Sampah', 'jumlah' => $validated['jumlah']],
                 );
-                $iuran->update([
-                    'status' => 'LUNAS', 'metode' => $metode, 'tgl_bayar' => $tglBayar,
-                    'diverifikasi_oleh' => Auth::id(), 'tgl_verifikasi' => now(),
-                ]);
-                $count++;
-            }
-        } else {
-            // Jika tidak ada array (dari tombol lama langsung)
-            $bulan = isset($validated['bulan']) ? Carbon::parse($validated['bulan'])->startOfMonth() : Carbon::now()->startOfMonth();
-            $iuran = Iuran::firstOrCreate(
-                ['keluarga_id' => $validated['keluarga_id'], 'jenis' => 'IURAN_SAMPAH', 'bulan' => $bulan],
-                ['rt_id' => $rtId, 'judul' => 'Iuran Sampah', 'jumlah' => $validated['jumlah']]
-            );
-            $iuran->update([
-                'status' => 'LUNAS', 'metode' => $metode, 'tgl_bayar' => $tglBayar,
-                'diverifikasi_oleh' => Auth::id(), 'tgl_verifikasi' => now(),
-            ]);
-            $count = 1;
-        }
+                if ($iuran->dibatalkan_pada || $iuran->snap_token || ($iuran->payment_type && $iuran->status === 'LUNAS')) {
+                    throw ValidationException::withMessages(['bulan' => 'Ada tagihan yang dibatalkan atau ditangani melalui pembayaran online. Periksa tagihan sebelum mencatat pembayaran.']);
+                }
 
-        return back()->with('success', "Berhasil memproses pembayaran $count tagihan.");
+                $iuran->fill([
+                    'status' => 'LUNAS',
+                    'metode' => $validated['metode'] ?? 'CASH',
+                    'tgl_bayar' => $validated['tgl_bayar'] ?? now(),
+                    'diverifikasi_oleh' => Auth::id(),
+                    'tgl_verifikasi' => now(),
+                ])->save();
+            }
+        });
+
+        return back()->with('success', 'Berhasil memproses pembayaran '.count($bulanDipilih).' tagihan.');
     }
 
-    public function verifikasi(Request $request, $id)
+    public function verifikasi(Request $request, string $id, TagihanService $tagihanService)
     {
-        $request->validate([
-            'tgl_bayar' => 'nullable|date' // ⭐ Tambahkan validasi
+        $data = $request->validate([
+            'action' => 'required|in:APPROVE,TOLAK',
+            'tgl_bayar' => 'nullable|date',
+            'catatan' => 'required_if:action,TOLAK|nullable|string|max:2000',
         ]);
+        abort_unless($request->user()->rt_id, 403);
 
-        $iuran = Iuran::findOrFail($id);
-        $action = $request->input('action');
-
-        if ($action === 'APPROVE') {
-            $iuran->update([
-                'status' => 'LUNAS',
-                'tgl_bayar' => $request->tgl_bayar ?? now(), // ⭐ Gunakan input dari user
-                'diverifikasi_oleh' => Auth::id(),
-                'tgl_verifikasi' => now(),
-            ]);
-            return back()->with('success', 'Pembayaran berhasil di-ACC (LUNAS).');
-        }
-
-        if ($action === 'TOLAK') {
-            $iuran->update([
-                'status' => 'DITOLAK'
-            ]);
-            return back()->with('success', 'Bukti transfer telah ditolak.');
-        }
+        return back()->with('success', $tagihanService->verifikasiPembayaran($id, $request->user()->rt_id, $request->user()->id, $data));
     }
 
     public function updatePayment(Request $request)
     {
         $validated = $request->validate([
+            'iuran_id' => 'required_if:jenis,DENDA|nullable|uuid',
+            'jatuh_tempo' => 'sometimes|nullable|date_format:Y-m-d',
+            'alasan_perubahan' => 'nullable|string|max:1000',
             'keluarga_id' => 'required|exists:keluarga,id',
             'bulan' => 'required|date_format:Y-m',
-            'jumlah' => 'required|numeric',
-            'status' => 'required|in:BELUM,LUNAS,MENUNGGU_VERIFIKASI',
+            'jumlah' => 'required|numeric|min:0|max:99999999.99',
+            'status' => 'required|in:BELUM,LUNAS,MENUNGGU_VERIFIKASI,DITOLAK',
             'metode' => 'nullable|string',
             'jenis' => 'nullable|string',
             'judul' => 'nullable|string',
-            'tgl_bayar' => 'nullable|date', // ⭐ Tambahkan validasi tanggal
+            'keterangan' => 'nullable|string|max:2000',
+            'tgl_bayar' => 'nullable|date',
         ]);
 
-        $rtId = Auth::user()->rt_id;
+        $rtId = $request->user()->rt_id;
+        abort_unless($rtId, 403);
         $bulan = Carbon::parse($validated['bulan'])->startOfMonth();
         $jenis = $validated['jenis'] ?? 'IURAN_SAMPAH';
         $judul = $validated['judul'] ?? 'Iuran Sampah';
 
-        $iuran = Iuran::firstOrCreate(
-            ['keluarga_id' => $validated['keluarga_id'], 'jenis' => $jenis, 'bulan' => $bulan],
-            ['rt_id' => $rtId, 'judul' => $judul, 'jumlah' => $validated['jumlah']]
-        );
-
-        $iuran->update([
-            'jumlah' => $validated['jumlah'],
-            'status' => $validated['status'],
-            'metode' => $validated['metode'] ?: null,
-            // ⭐ Gunakan tanggal dari frontend. Jika lunas tapi tanggal kosong, pakai waktu sekarang
-            'tgl_bayar' => $validated['status'] === 'LUNAS' ? ($validated['tgl_bayar'] ?? $iuran->tgl_bayar ?? now()) : null, 
-            'diverifikasi_oleh' => $validated['status'] === 'LUNAS' ? Auth::id() : null,
-            'tgl_verifikasi' => $validated['status'] === 'LUNAS' ? ($iuran->tgl_verifikasi ?? now()) : null,
-        ]);
+        DB::transaction(function () use ($validated, $rtId, $bulan, $jenis, $judul) {
+            $keluarga = Keluarga::where('rt_id', $rtId)->lockForUpdate()->findOrFail($validated['keluarga_id']);
+            $iuran = isset($validated['iuran_id'])
+                ? $keluarga->iuran()->lockForUpdate()->findOrFail($validated['iuran_id'])
+                : $keluarga->iuran()->termasukDibatalkan()->firstOrNew(['jenis' => $jenis, 'bulan' => $bulan], ['rt_id' => $rtId, 'judul' => $judul]);
+            if ($iuran->dibatalkan_pada || $iuran->snap_token || ($iuran->payment_type && $iuran->status === 'LUNAS')) {
+                throw ValidationException::withMessages(['iuran_id' => 'Tagihan ini telah dibatalkan atau ditangani melalui pembayaran online.']);
+            }
+            $lunas = $validated['status'] === 'LUNAS';
+            $iuran->fill([
+                'jumlah' => $validated['jumlah'],
+                'status' => $validated['status'],
+                'metode' => $validated['metode'] ?? null,
+                'tgl_bayar' => $lunas ? ($validated['tgl_bayar'] ?? $iuran->tgl_bayar ?? now()) : null,
+                'diverifikasi_oleh' => $lunas ? ($iuran->diverifikasi_oleh ?? Auth::id()) : null,
+                'tgl_verifikasi' => $lunas ? ($iuran->tgl_verifikasi ?? now()) : null,
+            ]);
+            if ($iuran->jenis === 'DENDA' && array_key_exists('keterangan', $validated)) {
+                $iuran->keterangan = $validated['keterangan'];
+            }
+            if (array_key_exists('jatuh_tempo', $validated)) {
+                $iuran->jatuh_tempo = $validated['jatuh_tempo'];
+            }
+            $iuran->alasanAktivitas = $validated['alasan_perubahan'] ?? null;
+            $iuran->save();
+        });
 
         return back()->with('success', 'Data pembayaran iuran berhasil diperbarui.');
     }

@@ -2,9 +2,10 @@
 
 namespace App\Http\Middleware;
 
-use Illuminate\Http\Request;
-use Inertia\Middleware;
 use App\Models\Pengaturan;
+use Illuminate\Http\Request;
+use Inertia\Inertia;
+use Inertia\Middleware;
 
 class HandleInertiaRequests extends Middleware
 {
@@ -18,6 +19,20 @@ class HandleInertiaRequests extends Middleware
     public function share(Request $request): array
     {
         $user = $request->user();
+        if ($user && $request->isMethod('GET') && ! $request->expectsJson() && $request->header('Purpose') !== 'prefetch') {
+            foreach (['error', 'warning', 'success', 'info'] as $jenis) {
+                $pesan = $request->session()->get($jenis);
+                if (is_string($pesan) && $pesan !== '') {
+                    Inertia::flash('hasilTindakan', ['jenis' => $jenis, 'pesan' => $pesan]);
+                    break;
+                }
+            }
+
+            $kataSandi = $request->session()->get('password_sementara');
+            if (is_string($kataSandi) && $kataSandi !== '') {
+                Inertia::flash('kataSandiSementara', $kataSandi);
+            }
+        }
 
         return [
             ...parent::share($request),
@@ -37,6 +52,7 @@ class HandleInertiaRequests extends Middleware
             'pengaturan' => (function () {
                 try {
                     $p = Pengaturan::current();
+
                     return [
                         'nama_rt' => $p->nama_rt,
                         'nama_rw' => $p->nama_rw,
@@ -51,14 +67,6 @@ class HandleInertiaRequests extends Middleware
                 }
             })(),
 
-            'flash' => [
-                'success' => fn () => $request->session()->get('success'),
-                'error' => fn () => $request->session()->get('error'),
-                'password_baru' => fn () => $request->session()->get('password_baru'),
-                'nama_user' => fn () => $request->session()->get('nama_user'),
-                'no_hp_user' => fn () => $request->session()->get('no_hp_user'),
-                'wa_link' => fn () => $request->session()->get('wa_link'),
-            ],
         ];
     }
 }

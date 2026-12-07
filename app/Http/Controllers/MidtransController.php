@@ -3,129 +3,122 @@
 namespace App\Http\Controllers;
 
 use App\Models\Iuran;
+use App\Services\PembayaranMidtrans;
+use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Str;
 use Midtrans\Config;
 use Midtrans\Snap;
-use Illuminate\Support\Facades\Log;
+use Throwable;
 
 class MidtransController extends Controller
 {
     public function __construct()
     {
-        // Setup konfigurasi Midtrans dari file config
         Config::$serverKey = config('midtrans.server_key');
         Config::$isProduction = config('midtrans.is_production');
         Config::$isSanitized = config('midtrans.is_sanitized');
         Config::$is3ds = config('midtrans.is_3ds');
     }
 
-    // 1. Fungsi membuat token pembayaran (Dipanggil dari React)
-    public function createTransaction(Request $request)
+    public function createTransaction(Request $request, PembayaranMidtrans $pembayaran): JsonResponse
     {
-        $request->validate(['iuran_id' => 'required|exists:iuran,id']);
+        $data = $request->validate(['iuran_id' => 'required|uuid']);
+        $user = $request->user();
+        $keluargaId = $user->anggota?->keluarga_id;
+        abort_unless($keluargaId, 403);
 
-        $iuran = Iuran::findOrFail($request->iuran_id);
-        $user = auth()->user();
-        
-        // Buat Order ID unik (Maksimal 50 karakter)
-        // Format: OPBM-12345678-1698765432
-        $orderId = 'OPBM-' . substr($iuran->id, 0, 8) . '-' . time();
+        $tagihan = Iuran::where('keluarga_id', $keluargaId)->findOrFail($data['iuran_id']);
+        if ($tagihan->snap_token && $tagihan->midtrans_order_id && $tagihan->status !== 'LUNAS') {
+            try {
+                $pembayaran->sinkronkan($tagihan);
+            } catch (Throwable $error) {
+                report($error);
+            }
+        }
 
-        // Cek nama tagihan untuk item details
-        $namaTagihan = method_exists($iuran, 'namaLengkap') 
-            ? $iuran->namaLengkap() 
-            : ($iuran->nama_iuran ?? $iuran->jenis ?? 'Tagihan Iuran');
+        return DB::transaction(function () use ($data, $user, $keluargaId) {
+            $iuran = Iuran::where('keluarga_id', $keluargaId)->lockForUpdate()->findOrFail($data['iuran_id']);
+            if ($iuran->status === 'LUNAS') {
+                return response()->json(['status' => 'LUNAS']);
+            }
 
-        $params = [
-            'transaction_details' => [
-                'order_id' => $orderId,
-                'gross_amount' => (int) $iuran->jumlah, 
-            ],
-            'customer_details' => [
-                'first_name' => $user->nama ?? 'Warga',
-                'email' => $user->email ?? 'warga@opbm.com',
-                'phone' => $user->no_hp ?? '08123456789',
-            ],
-            'item_details' => [
-                [
-                    'id' => substr($iuran->id, 0, 50),
-                    'price' => (int) $iuran->jumlah,
-                    'quantity' => 1,
-                    'name' => substr($namaTagihan, 0, 50), 
-                ]
-            ]
-        ];
+            abort_unless(in_array($iuran->status, ['BELUM', 'DITOLAK'], true), 409);
+            abort_unless((float) (int) $iuran->jumlah === (float) $iuran->jumlah && (int) $iuran->jumlah > 0, 422);
 
-        try {
-            $snapToken = Snap::getSnapToken($params);
+            if ($iuran->snap_token) {
+                return response()->json(['status' => 'success', 'snap_token' => $iuran->snap_token]);
+            }
 
-            // Simpan token dan order id ke database
-            $iuran->update([
-                'midtrans_order_id' => $orderId,
-                'snap_token' => $snapToken
-            ]);
+            $orderId = 'OPBM-'.Str::uuid();
+            $jumlah = (int) $iuran->jumlah;
+            try {
+                $snapToken = Snap::getSnapToken([
+                    'transaction_details' => ['order_id' => $orderId, 'gross_amount' => $jumlah],
+                    'customer_details' => [
+                        'first_name' => $user->nama,
+                        'email' => $user->email ?? 'warga@opbm.com',
+                        'phone' => $user->no_hp ?? '08123456789',
+                    ],
+                    'item_details' => [[
+                        'id' => $iuran->id,
+                        'price' => $jumlah,
+                        'quantity' => 1,
+                        'name' => Str::limit($iuran->namaLengkap(), 50, ''),
+                    ]],
+                ]);
+            } catch (Throwable $error) {
+                report($error);
+
+                return response()->json(['status' => 'error', 'message' => 'Pembayaran online belum bisa dimulai.'], 502);
+            }
+
+            $iuran->update(['midtrans_order_id' => $orderId, 'snap_token' => $snapToken]);
 
             return response()->json(['status' => 'success', 'snap_token' => $snapToken]);
-        } catch (\Exception $e) {
-            return response()->json([
-                'status' => 'error', 
-                'message' => $e->getMessage() 
-            ], 500);
+        });
+    }
+
+    public function status(Request $request, PembayaranMidtrans $pembayaran): JsonResponse
+    {
+        $data = $request->validate(['iuran_id' => 'required|uuid']);
+        $keluargaId = $request->user()->anggota?->keluarga_id;
+        abort_unless($keluargaId, 403);
+
+        $iuran = Iuran::where('keluarga_id', $keluargaId)->findOrFail($data['iuran_id']);
+        if ($iuran->status === 'LUNAS') {
+            return response()->json(['status' => 'LUNAS']);
+        }
+
+        try {
+            return response()->json(['status' => $pembayaran->sinkronkan($iuran)]);
+        } catch (Throwable $error) {
+            report($error);
+
+            return response()->json(['message' => 'Status pembayaran belum bisa dikonfirmasi.'], 502);
         }
     }
 
-    // 2. Fungsi Webhook (Mendengar notifikasi dari server Midtrans)
-    public function webhookHandler(Request $request)
+    public function webhookHandler(Request $request, PembayaranMidtrans $pembayaran): JsonResponse
     {
-        $notif = $request->all();
-        $orderId = $notif['order_id'] ?? null;
+        $data = $request->validate([
+            'order_id' => 'required|string|max:50',
+            'status_code' => 'required|string',
+            'gross_amount' => 'required|numeric',
+            'signature_key' => 'required|string',
+            'transaction_status' => 'required|string',
+            'fraud_status' => 'nullable|string',
+            'payment_type' => 'nullable|string|max:100',
+            'settlement_time' => 'nullable|date_format:Y-m-d H:i:s',
+            'transaction_time' => 'nullable|date_format:Y-m-d H:i:s',
+        ]);
+        abort_unless(Config::$serverKey, 503);
+        $signature = hash('sha512', $data['order_id'].$data['status_code'].$data['gross_amount'].Config::$serverKey);
+        abort_unless(hash_equals($signature, $data['signature_key']), 403);
 
-        // ⭐ LOGGING: Mencatat notifikasi yang masuk ke laravel.log untuk debugging
-        Log::info('--- WEBHOOK MIDTRANS MASUK ---');
-        Log::info('Order ID: ' . $orderId);
-        Log::info('Status Transaksi: ' . ($notif['transaction_status'] ?? 'unknown'));
+        $pembayaran->terapkan($data['order_id'], $data);
 
-        // ⭐ PERBAIKAN: Verifikasi Signature hanya dijalankan di mode Production
-        // Agar saat testing di localhost tidak terkena error 403 Forbidden
-        if (app()->environment('production')) {
-            $serverKey = config('midtrans.server_key');
-            $hashed = hash("sha512", $orderId . $notif['status_code'] . $notif['gross_amount'] . $serverKey);
-            
-            if ($hashed != $notif['signature_key']) {
-                Log::error('Webhook Gagal: Signature tidak valid.');
-                return response()->json(['message' => 'Invalid signature'], 403);
-            }
-        }
-
-        // Cari data iuran berdasarkan order_id yang dikirim Midtrans
-        $iuran = Iuran::where('midtrans_order_id', $orderId)->first();
-
-        // ⭐ PERBAIKAN: Jika data tidak ditemukan, kembalikan error 404 agar terlihat di Ngrok
-        if (!$iuran) {
-            Log::error('Webhook Gagal: Data Iuran dengan order_id ' . $orderId . ' tidak ditemukan di database.');
-            return response()->json(['message' => 'Data Iuran tidak ditemukan di database'], 404); 
-        }
-
-        $status = $notif['transaction_status'];
-        $fraud = $notif['fraud_status'] ?? null;
-
-        // Jika pembayaran berhasil
-        if ($status == 'capture' || $status == 'settlement') {
-            if ($fraud == 'accept' || $status == 'settlement') {
-                $iuran->update([
-                    'status' => 'LUNAS',
-                    'payment_type' => $notif['payment_type'] ?? null
-                ]);
-                Log::info('Webhook Sukses: Status Iuran ID ' . $iuran->id . ' diubah menjadi LUNAS.');
-            }
-        } 
-        // Jika pembayaran gagal, dibatalkan, atau kadaluarsa
-        else if ($status == 'cancel' || $status == 'deny' || $status == 'expire') {
-            $iuran->update(['status' => 'BELUM']);
-            Log::info('Webhook Info: Status Iuran ID ' . $iuran->id . ' dikembalikan menjadi BELUM.');
-        }
-
-        // Kembalikan respon 200 OK ke Midtrans
         return response()->json(['message' => 'OK']);
     }
 }

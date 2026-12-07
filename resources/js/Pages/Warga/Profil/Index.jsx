@@ -1,10 +1,9 @@
 import AppLayout from '@/Layouts/AppLayout';
-import { Head, useForm, usePage } from '@inertiajs/react';
+import { Head, useForm } from '@inertiajs/react';
 import { useState, useRef } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 
 export default function ProfilIndex({ user, anggota, keluarga }) {
-    const { flash } = usePage().props;
     const fileInputRef = useRef(null);
     const [previewFoto, setPreviewFoto] = useState(null);
     const [showPasswords, setShowPasswords] = useState({
@@ -87,25 +86,6 @@ export default function ProfilIndex({ user, anggota, keluarga }) {
 
                 {/* ═══ FLASH MESSAGE ═══ */}
                 <AnimatePresence>
-                    {flash?.success && (
-                        <motion.div
-                            initial={{ opacity: 0, y: -16 }}
-                            animate={{ opacity: 1, y: 0 }}
-                            exit={{ opacity: 0, y: -16 }}
-                            transition={{ duration: 0.4, ease: appleEase }}
-                            className="bg-emerald-50 border border-emerald-600/30 text-emerald-950 px-5 py-4 rounded-2xl shadow-xs flex items-center gap-3.5"
-                        >
-                            <div className="w-8 h-8 rounded-full bg-emerald-600 text-white flex items-center justify-center shrink-0">
-                                <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="2.5">
-                                    <path strokeLinecap="round" strokeLinejoin="round" d="M5 13l4 4L19 7" />
-                                </svg>
-                            </div>
-                            <div>
-                                <p className="text-[11px] font-bold uppercase tracking-widest text-emerald-600">Berhasil</p>
-                                <p className="text-sm font-semibold mt-0.5 text-emerald-950">{flash.success}</p>
-                            </div>
-                        </motion.div>
-                    )}
                 </AnimatePresence>
 
                 {/* ═══ BANNER KONFIRMASI UPLOAD FOTO ═══ */}

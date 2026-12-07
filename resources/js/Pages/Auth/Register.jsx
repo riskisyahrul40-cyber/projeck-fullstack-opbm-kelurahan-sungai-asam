@@ -1,11 +1,10 @@
 import { Head, Link, useForm } from '@inertiajs/react';
+import TautanWhatsAppOpbm from '@/Components/TautanWhatsAppOpbm';
 import { useState, useEffect } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 
-export default function Register({ pengaturan }) {
-    const [nik, setNik] = useState('');
-    const [cekResult, setCekResult] = useState(null);
-    const [loadingCek, setLoadingCek] = useState(false);
+export default function Register({ pengaturan, whatsapp_pendaftaran }) {
+    const [hasilCek, setHasilCek] = useState(null);
     const [showPassword, setShowPassword] = useState(false);
     const [showConfirmPassword, setShowConfirmPassword] = useState(false);
 
@@ -25,57 +24,47 @@ export default function Register({ pengaturan }) {
         }
     };
 
-    const { data, setData, post, processing, errors } = useForm({
+    const { data, setData, post, processing, errors, clearErrors } = useForm({
         nik: '',
         password: '',
         password_confirmation: '',
         no_hp: '',
         email: '',
     });
+    const nik = data.nik;
+    const cekResult = hasilCek?.nik === nik ? hasilCek.respons : null;
+    const loadingCek = nik.length === 16 && !cekResult;
 
-    // Auto-cek NIK saat user selesai ketik 16 digit (debounce 500ms)
     useEffect(() => {
-        if (nik.length !== 16) {
-            setCekResult(null);
-            return;
-        }
+        if (nik.length !== 16) return;
+        const controller = new AbortController();
 
-        const timer = setTimeout(() => {
-            cekNik(nik);
+        const timer = setTimeout(async () => {
+            try {
+                const response = await fetch('/register/cek-nik', {
+                    method: 'POST',
+                    headers: {
+                        Accept: 'application/json',
+                        'Content-Type': 'application/json',
+                        'X-CSRF-TOKEN': document.querySelector('meta[name="csrf-token"]')?.content || '',
+                    },
+                    body: JSON.stringify({ nik }),
+                    signal: controller.signal,
+                });
+                const respons = await response.json();
+                if (!controller.signal.aborted) setHasilCek({ nik, respons });
+            } catch {
+                if (!controller.signal.aborted) {
+                    setHasilCek({ nik, respons: { valid: false, pesan: 'Terjadi kesalahan. Coba lagi.', aksi: 'error' } });
+                }
+            }
         }, 500);
 
-        return () => clearTimeout(timer);
+        return () => {
+            clearTimeout(timer);
+            controller.abort();
+        };
     }, [nik]);
-
-    const cekNik = async (value) => {
-        setLoadingCek(true);
-        setCekResult(null);
-
-        try {
-            const response = await fetch('/register/cek-nik', {
-                method: 'POST',
-                headers: {
-                    'Content-Type': 'application/json',
-                    'X-CSRF-TOKEN': document.querySelector('meta[name="csrf-token"]')?.content || '',
-                },
-                body: JSON.stringify({ nik: value }),
-            });
-            const result = await response.json();
-            setCekResult(result);
-
-            if (result.valid) {
-                setData('nik', value);
-            }
-        } catch (err) {
-            setCekResult({
-                valid: false,
-                pesan: 'Terjadi kesalahan. Coba lagi.',
-                aksi: 'error',
-            });
-        } finally {
-            setLoadingCek(false);
-        }
-    };
 
     // Logika validasi password real-time
     const passwordsMatch = data.password && data.password === data.password_confirmation;
@@ -83,17 +72,15 @@ export default function Register({ pengaturan }) {
     // PERBAIKAN: Hanya tampilkan error jika panjang konfirmasi >= panjang password asli, tapi tidak cocok
     const showMatchError = data.password.length > 0 && data.password_confirmation.length >= data.password.length && !passwordsMatch;
 
-    // Syarat Kata Sandi (Sesuai Gambar)
-    const isCapitalized = /^[A-Z]/.test(data.password);
+    const containsLetterAndNumber = /[a-zA-Z]/.test(data.password) && /[0-9]/.test(data.password);
     const isMinLength = data.password.length >= 8;
+    const nikValid = cekResult?.valid === true;
+    const isFormInvalid = !nikValid || !passwordsMatch || !containsLetterAndNumber || !isMinLength;
 
     const submit = (e) => {
         e.preventDefault();
-        post('/register');
+        if (!processing && !isFormInvalid) post('/register');
     };
-
-    const nikValid = cekResult?.valid === true;
-    const isFormInvalid = !nikValid || !data.password || !passwordsMatch || !isCapitalized || !isMinLength;
 
     // Kurva animasi cubic-bezier khas Apple
     const appleEase = [0.16, 1, 0.3, 1];
@@ -109,7 +96,7 @@ export default function Register({ pengaturan }) {
                     initial={{ opacity: 0, y: 28, scale: 0.985 }}
                     animate={{ opacity: 1, y: 0, scale: 1 }}
                     transition={{ duration: 0.85, ease: appleEase }}
-                    className="w-full max-w-6xl bg-white rounded-[2.5rem] shadow-2xl shadow-emerald-950/10 border border-emerald-950/10 overflow-hidden flex flex-col lg:flex-row min-h-[750px]"
+                    className="w-full max-w-6xl bg-white rounded-[2.5rem] shadow-2xl shadow-emerald-950/10 border border-emerald-950/10 overflow-hidden flex flex-col lg:min-h-[750px] lg:flex-row"
                 >
                     
                     {/* ═══ HEADER FOTO MOBILE ═══ */}
@@ -253,7 +240,14 @@ export default function Register({ pengaturan }) {
                                 <input
                                     type="text"
                                     value={nik}
-                                    onChange={(e) => setNik(e.target.value.replace(/\D/g, '').slice(0, 16))}
+                                    onChange={(e) => {
+                                        const nilaiNik = e.target.value.replace(/\D/g, '').slice(0, 16);
+                                        if (nilaiNik !== nik) {
+                                            setHasilCek(null);
+                                            setData('nik', nilaiNik);
+                                            clearErrors('nik');
+                                        }
+                                    }}
                                     placeholder="Ketik 16 digit NIK..."
                                     maxLength={16}
                                     className={`w-full pl-11 pr-12 py-4 border rounded-2xl focus:ring-2 outline-none transition-all bg-emerald-50/50 focus:bg-white text-emerald-950 placeholder:text-emerald-950/40 font-mono font-bold text-lg tracking-widest ${
@@ -282,6 +276,7 @@ export default function Register({ pengaturan }) {
                                     </p>
                                 )}
                             </div>
+                            {errors.nik && <p role="alert" className="mt-2 text-sm font-semibold text-emerald-950">{errors.nik}</p>}
                         </motion.div>
 
                         {/* Pesan Cek NIK */}
@@ -337,13 +332,6 @@ export default function Register({ pengaturan }) {
                                             {cekResult.detail && (
                                                 <p className="text-xs text-white/80 mt-1 font-normal">{cekResult.detail}</p>
                                             )}
-                                            {cekResult.aksi === 'hubungi_rt' && cekResult.kontak && (
-                                                <div className="mt-3 pt-3 border-t border-white/15 text-xs text-white/90 font-normal">
-                                                    <p className="font-bold text-emerald-300 mb-1">Hubungi Bendahara:</p>
-                                                    <p>Nama: {cekResult.kontak.nama}</p>
-                                                    <p>No HP: {cekResult.kontak.no_hp || '-'}</p>
-                                                </div>
-                                            )}
                                             {cekResult.aksi === 'login' && (
                                                 <Link
                                                     href="/login"
@@ -356,200 +344,203 @@ export default function Register({ pengaturan }) {
                                     </motion.div>
                                 )}
                             </AnimatePresence>
+                            {!nikValid && cekResult?.aksi !== 'login' && (
+                                <div className="mb-6 rounded-2xl border border-emerald-950/10 bg-emerald-50/50 p-4">
+                                    <p className="mb-2 text-sm text-emerald-950">Warga Sungai Asam RT 15 yang NIK-nya belum terdaftar bisa menghubungi Ketua RT.</p>
+                                    <TautanWhatsAppOpbm nomor={whatsapp_pendaftaran} className="w-full sm:w-auto" />
+                                </div>
+                            )}
                         </div>
 
                         {/* STEP 2 — Form Registrasi */}
-                        <AnimatePresence>
-                            {nikValid && (
-                                <motion.form
-                                    initial={{ opacity: 0, y: 20 }}
-                                    animate={{ opacity: 1, y: 0 }}
-                                    exit={{ opacity: 0, y: 10 }}
-                                    transition={{ duration: 0.55, ease: appleEase }}
-                                    onSubmit={submit}
-                                    className="max-w-md mx-auto w-full space-y-6 pt-6 border-t border-emerald-950/10"
-                                >
-                                    <div className="text-center mb-2">
-                                        <p className="text-xs font-bold uppercase tracking-widest text-emerald-600">
-                                            Langkah 2: Buat Kredensial Akun
-                                        </p>
-                                    </div>
+                        {nikValid && (
+                            <motion.form
+                                initial={{ opacity: 0, y: 20 }}
+                                animate={{ opacity: 1, y: 0 }}
+                                transition={{ duration: 0.55, ease: appleEase }}
+                                onSubmit={submit}
+                                className="max-w-md mx-auto w-full space-y-6 pt-6 border-t border-emerald-950/10"
+                            >
+                                <div className="text-center mb-2">
+                                    <p className="text-xs font-bold uppercase tracking-widest text-emerald-600">
+                                        Langkah 2: Buat Kredensial Akun
+                                    </p>
+                                </div>
 
-                                    <div className="space-y-5">
-                                        {/* Password */}
-                                        <div>
-                                            <label className="block text-xs font-bold uppercase tracking-wider text-emerald-950 mb-2">
-                                                Password
-                                            </label>
-                                            <div className="relative">
-                                                <input
-                                                    type={showPassword ? 'text' : 'password'}
-                                                    value={data.password}
-                                                    onChange={(e) => setData('password', e.target.value)}
-                                                    placeholder="Minimal 8 karakter..."
-                                                    className="w-full px-4 py-3.5 pr-11 border border-emerald-950/15 rounded-2xl focus:border-emerald-600 focus:ring-2 focus:ring-emerald-600/15 outline-none transition-all bg-emerald-50/50 focus:bg-white text-emerald-950 placeholder:text-emerald-950/40 font-medium text-sm md:text-base"
-                                                />
-                                                <button
-                                                    type="button"
-                                                    onClick={() => setShowPassword(!showPassword)}
-                                                    className="absolute inset-y-0 right-0 pr-4 flex items-center text-emerald-950/45 hover:text-emerald-600 transition-colors cursor-pointer"
-                                                >
-                                                    {showPassword ? (
-                                                        <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                                                            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M13.875 18.825A10.05 10.05 0 0112 19c-4.478 0-8.268-2.943-9.543-7a9.97 9.97 0 011.563-3.029m5.858.908a3 3 0 114.243 4.243M9.878 9.878l4.242 4.242M9.88 9.88l-3.29-3.29m7.532 7.532l3.29 3.29M3 3l3.59 3.59m0 0A9.953 9.953 0 0112 5c4.478 0 8.268 2.943 9.543 7a10.025 10.025 0 01-4.132 5.411m0 0L21 21" />
-                                                        </svg>
-                                                    ) : (
-                                                        <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                                                            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15 12a3 3 0 11-6 0 3 3 0 016 0z" />
-                                                            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M2.458 12C3.732 7.943 7.523 5 12 5c4.478 0 8.268 2.943 9.542 7-1.274 4.057-5.064 7-9.542 7-4.477 0-8.268-2.943-9.542-7z" />
-                                                        </svg>
-                                                    )}
-                                                </button>
-                                            </div>
-                                            
-                                            {/* Checklist Syarat Kata Sandi */}
-                                            <div className="mt-3 p-4 bg-emerald-50/50 border border-emerald-950/10 rounded-xl">
-                                                <p className="text-[11px] font-bold text-emerald-950/60 mb-2.5 uppercase tracking-wider">Syarat Kata Sandi:</p>
-                                                <ul className="space-y-2">
-                                                    <li className={`flex items-center gap-2 text-xs font-semibold transition-colors ${isCapitalized ? 'text-emerald-600' : 'text-red-500'}`}>
-                                                        {isCapitalized ? (
-                                                            <svg className="w-4 h-4 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2.5} d="M5 13l4 4L19 7" /></svg>
-                                                        ) : (
-                                                            <svg className="w-4 h-4 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2.5} d="M6 18L18 6M6 6l12 12" /></svg>
-                                                        )}
-                                                        Diawali dengan huruf besar (kapital)
-                                                    </li>
-                                                    <li className={`flex items-center gap-2 text-xs font-semibold transition-colors ${isMinLength ? 'text-emerald-600' : 'text-red-500'}`}>
-                                                        {isMinLength ? (
-                                                            <svg className="w-4 h-4 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2.5} d="M5 13l4 4L19 7" /></svg>
-                                                        ) : (
-                                                            <svg className="w-4 h-4 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2.5} d="M6 18L18 6M6 6l12 12" /></svg>
-                                                        )}
-                                                        Minimal 8 karakter (huruf/angka)
-                                                    </li>
-                                                </ul>
-                                            </div>
-
-                                            {errors.password && (
-                                                <p className="mt-2 text-xs text-white bg-emerald-950 px-3.5 py-2 rounded-xl font-semibold flex items-center gap-2">
-                                                    <span className="w-2 h-2 rounded-full bg-emerald-400 shrink-0" />
-                                                    {errors.password}
-                                                </p>
-                                            )}
-                                        </div>
-
-                                        {/* Konfirmasi Password */}
-                                        <div>
-                                            <label className="block text-xs font-bold uppercase tracking-wider text-emerald-950 mb-2">
-                                                Konfirmasi Password
-                                            </label>
-                                            <div className="relative">
-                                                <input
-                                                    type={showConfirmPassword ? 'text' : 'password'}
-                                                    value={data.password_confirmation}
-                                                    onChange={(e) => setData('password_confirmation', e.target.value)}
-                                                    placeholder="Ulangi password..."
-                                                    className={`w-full px-4 py-3.5 pr-11 border rounded-2xl focus:ring-2 outline-none transition-all bg-emerald-50/50 focus:bg-white text-emerald-950 placeholder:text-emerald-950/40 font-medium text-sm md:text-base ${
-                                                        showMatchError
-                                                            ? 'border-emerald-950 focus:border-emerald-950 focus:ring-emerald-950/15'
-                                                            : passwordsMatch
-                                                            ? 'border-emerald-600 focus:border-emerald-600 focus:ring-emerald-600/15'
-                                                            : 'border-emerald-950/15 focus:border-emerald-600 focus:ring-emerald-600/15'
-                                                    }`}
-                                                />
-                                                <button
-                                                    type="button"
-                                                    onClick={() => setShowConfirmPassword(!showConfirmPassword)}
-                                                    className="absolute inset-y-0 right-0 pr-4 flex items-center text-emerald-950/45 hover:text-emerald-600 transition-colors cursor-pointer"
-                                                >
-                                                    {showConfirmPassword ? (
-                                                        <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                                                            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M13.875 18.825A10.05 10.05 0 0112 19c-4.478 0-8.268-2.943-9.543-7a9.97 9.97 0 011.563-3.029m5.858.908a3 3 0 114.243 4.243M9.878 9.878l4.242 4.242M9.88 9.88l-3.29-3.29m7.532 7.532l3.29 3.29M3 3l3.59 3.59m0 0A9.953 9.953 0 0112 5c4.478 0 8.268 2.943 9.543 7a10.025 10.025 0 01-4.132 5.411m0 0L21 21" />
-                                                        </svg>
-                                                    ) : (
-                                                        <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                                                            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15 12a3 3 0 11-6 0 3 3 0 016 0z" />
-                                                            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M2.458 12C3.732 7.943 7.523 5 12 5c4.478 0 8.268 2.943 9.542 7-1.274 4.057-5.064 7-9.542 7-4.477 0-8.268-2.943-9.542-7z" />
-                                                        </svg>
-                                                    )}
-                                                </button>
-                                            </div>
-
-                                            {/* Pesan Error HANYA Muncul Jika Panjang Sama / Lebih Tapi Beda */}
-                                            {showMatchError && (
-                                                <p className="mt-2 text-xs text-white bg-emerald-950 px-3.5 py-2 rounded-xl font-semibold flex items-center gap-2">
-                                                    <span className="w-2 h-2 rounded-full bg-emerald-400 shrink-0" />
-                                                    Password tidak cocok.
-                                                </p>
-                                            )}
-                                            
-                                            {/* Pesan Sukses Jika Cocok */}
-                                            {passwordsMatch && data.password_confirmation && (
-                                                <p className="mt-2 text-xs text-emerald-600 font-bold flex items-center gap-1.5">
-                                                    <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                                                        <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2.5} d="M5 13l4 4L19 7" />
+                                <div className="space-y-5">
+                                    {/* Password */}
+                                    <div>
+                                        <label className="block text-xs font-bold uppercase tracking-wider text-emerald-950 mb-2">
+                                            Password
+                                        </label>
+                                        <div className="relative">
+                                            <input
+                                                type={showPassword ? 'text' : 'password'}
+                                                value={data.password}
+                                                onChange={(e) => setData('password', e.target.value)}
+                                                placeholder="Minimal 8 karakter..."
+                                                className="w-full px-4 py-3.5 pr-11 border border-emerald-950/15 rounded-2xl focus:border-emerald-600 focus:ring-2 focus:ring-emerald-600/15 outline-none transition-all bg-emerald-50/50 focus:bg-white text-emerald-950 placeholder:text-emerald-950/40 font-medium text-sm md:text-base"
+                                            />
+                                            <button
+                                                type="button"
+                                                onClick={() => setShowPassword(!showPassword)}
+                                                className="absolute inset-y-0 right-0 pr-4 flex items-center text-emerald-950/45 hover:text-emerald-600 transition-colors cursor-pointer"
+                                            >
+                                                {showPassword ? (
+                                                    <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                                        <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M13.875 18.825A10.05 10.05 0 0112 19c-4.478 0-8.268-2.943-9.543-7a9.97 9.97 0 011.563-3.029m5.858.908a3 3 0 114.243 4.243M9.878 9.878l4.242 4.242M9.88 9.88l-3.29-3.29m7.532 7.532l3.29 3.29M3 3l3.59 3.59m0 0A9.953 9.953 0 0112 5c4.478 0 8.268 2.943 9.543 7a10.025 10.025 0 01-4.132 5.411m0 0L21 21" />
                                                     </svg>
-                                                    Password cocok.
+                                                ) : (
+                                                    <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                                        <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15 12a3 3 0 11-6 0 3 3 0 016 0z" />
+                                                        <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M2.458 12C3.732 7.943 7.523 5 12 5c4.478 0 8.268 2.943 9.542 7-1.274 4.057-5.064 7-9.542 7-4.477 0-8.268-2.943-9.542-7z" />
+                                                    </svg>
+                                                )}
+                                            </button>
+                                        </div>
+
+                                        {/* Checklist Syarat Kata Sandi */}
+                                        <div className="mt-3 p-4 bg-emerald-50/50 border border-emerald-950/10 rounded-xl">
+                                            <p className="text-[11px] font-bold text-emerald-950/60 mb-2.5 uppercase tracking-wider">Syarat Kata Sandi:</p>
+                                            <ul className="space-y-2">
+                                                <li className={`flex items-center gap-2 text-xs font-semibold transition-colors ${containsLetterAndNumber ? 'text-emerald-600' : 'text-red-500'}`}>
+                                                    {containsLetterAndNumber ? (
+                                                        <svg className="w-4 h-4 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2.5} d="M5 13l4 4L19 7" /></svg>
+                                                    ) : (
+                                                        <svg className="w-4 h-4 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2.5} d="M6 18L18 6M6 6l12 12" /></svg>
+                                                    )}
+                                                    Mengandung huruf dan angka
+                                                </li>
+                                                <li className={`flex items-center gap-2 text-xs font-semibold transition-colors ${isMinLength ? 'text-emerald-600' : 'text-red-500'}`}>
+                                                    {isMinLength ? (
+                                                        <svg className="w-4 h-4 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2.5} d="M5 13l4 4L19 7" /></svg>
+                                                    ) : (
+                                                        <svg className="w-4 h-4 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2.5} d="M6 18L18 6M6 6l12 12" /></svg>
+                                                    )}
+                                                    Minimal 8 karakter
+                                                </li>
+                                            </ul>
+                                        </div>
+
+                                        {errors.password && (
+                                            <p className="mt-2 text-xs text-white bg-emerald-950 px-3.5 py-2 rounded-xl font-semibold flex items-center gap-2">
+                                                <span className="w-2 h-2 rounded-full bg-emerald-400 shrink-0" />
+                                                {errors.password}
+                                            </p>
+                                        )}
+                                    </div>
+
+                                    {/* Konfirmasi Password */}
+                                    <div>
+                                        <label className="block text-xs font-bold uppercase tracking-wider text-emerald-950 mb-2">
+                                            Konfirmasi Password
+                                        </label>
+                                        <div className="relative">
+                                            <input
+                                                type={showConfirmPassword ? 'text' : 'password'}
+                                                value={data.password_confirmation}
+                                                onChange={(e) => setData('password_confirmation', e.target.value)}
+                                                placeholder="Ulangi password..."
+                                                className={`w-full px-4 py-3.5 pr-11 border rounded-2xl focus:ring-2 outline-none transition-all bg-emerald-50/50 focus:bg-white text-emerald-950 placeholder:text-emerald-950/40 font-medium text-sm md:text-base ${
+                                                    showMatchError
+                                                        ? 'border-emerald-950 focus:border-emerald-950 focus:ring-emerald-950/15'
+                                                        : passwordsMatch
+                                                        ? 'border-emerald-600 focus:border-emerald-600 focus:ring-emerald-600/15'
+                                                        : 'border-emerald-950/15 focus:border-emerald-600 focus:ring-emerald-600/15'
+                                                }`}
+                                            />
+                                            <button
+                                                type="button"
+                                                onClick={() => setShowConfirmPassword(!showConfirmPassword)}
+                                                className="absolute inset-y-0 right-0 pr-4 flex items-center text-emerald-950/45 hover:text-emerald-600 transition-colors cursor-pointer"
+                                            >
+                                                {showConfirmPassword ? (
+                                                    <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                                        <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M13.875 18.825A10.05 10.05 0 0112 19c-4.478 0-8.268-2.943-9.543-7a9.97 9.97 0 011.563-3.029m5.858.908a3 3 0 114.243 4.243M9.878 9.878l4.242 4.242M9.88 9.88l-3.29-3.29m7.532 7.532l3.29 3.29M3 3l3.59 3.59m0 0A9.953 9.953 0 0112 5c4.478 0 8.268 2.943 9.543 7a10.025 10.025 0 01-4.132 5.411m0 0L21 21" />
+                                                    </svg>
+                                                ) : (
+                                                    <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                                        <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15 12a3 3 0 11-6 0 3 3 0 016 0z" />
+                                                        <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M2.458 12C3.732 7.943 7.523 5 12 5c4.478 0 8.268 2.943 9.542 7-1.274 4.057-5.064 7-9.542 7-4.477 0-8.268-2.943-9.542-7z" />
+                                                    </svg>
+                                                )}
+                                            </button>
+                                        </div>
+
+                                        {/* Pesan Error HANYA Muncul Jika Panjang Sama / Lebih Tapi Beda */}
+                                        {showMatchError && (
+                                            <p className="mt-2 text-xs text-white bg-emerald-950 px-3.5 py-2 rounded-xl font-semibold flex items-center gap-2">
+                                                <span className="w-2 h-2 rounded-full bg-emerald-400 shrink-0" />
+                                                Password tidak cocok.
+                                            </p>
+                                        )}
+
+                                        {/* Pesan Sukses Jika Cocok */}
+                                        {passwordsMatch && data.password_confirmation && (
+                                            <p className="mt-2 text-xs text-emerald-600 font-bold flex items-center gap-1.5">
+                                                <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2.5} d="M5 13l4 4L19 7" />
+                                                </svg>
+                                                Password cocok.
+                                            </p>
+                                        )}
+                                    </div>
+                                </div>
+
+                                <div className="pt-5 border-t border-emerald-950/10">
+                                    <p className="text-xs font-bold uppercase tracking-widest text-emerald-950/60 mb-4">
+                                        Informasi Kontak (Opsional)
+                                    </p>
+                                    <div className="space-y-4">
+                                        {/* Email */}
+                                        <div>
+                                            <label className="block text-xs font-bold uppercase tracking-wider text-emerald-950 mb-2">
+                                                Alamat Email
+                                            </label>
+                                            <input
+                                                type="email"
+                                                value={data.email}
+                                                onChange={(e) => setData('email', e.target.value)}
+                                                placeholder="email@contoh.com"
+                                                className="w-full px-4 py-3.5 border border-emerald-950/15 rounded-2xl focus:border-emerald-600 focus:ring-2 focus:ring-emerald-600/15 outline-none transition-all bg-emerald-50/50 focus:bg-white text-emerald-950 placeholder:text-emerald-950/40 font-medium text-sm md:text-base"
+                                            />
+                                            {errors.email && (
+                                                <p className="mt-2 text-xs text-white bg-emerald-950 px-3.5 py-2 rounded-xl font-semibold">
+                                                    {errors.email}
+                                                </p>
+                                            )}
+                                        </div>
+
+                                        {/* No HP */}
+                                        <div>
+                                            <label className="block text-xs font-bold uppercase tracking-wider text-emerald-950 mb-2">
+                                                No WhatsApp
+                                            </label>
+                                            <input
+                                                type="text"
+                                                value={data.no_hp}
+                                                onChange={(e) => setData('no_hp', e.target.value.replace(/\D/g, '').slice(0, 13))}
+                                                placeholder="08xxxxxxxxxx"
+                                                className="w-full px-4 py-3.5 border border-emerald-950/15 rounded-2xl focus:border-emerald-600 focus:ring-2 focus:ring-emerald-600/15 outline-none transition-all bg-emerald-50/50 focus:bg-white text-emerald-950 placeholder:text-emerald-950/40 font-medium font-mono text-sm md:text-base"
+                                            />
+                                            {errors.no_hp && (
+                                                <p className="mt-2 text-xs text-white bg-emerald-950 px-3.5 py-2 rounded-xl font-semibold">
+                                                    {errors.no_hp}
                                                 </p>
                                             )}
                                         </div>
                                     </div>
+                                </div>
 
-                                    <div className="pt-5 border-t border-emerald-950/10">
-                                        <p className="text-xs font-bold uppercase tracking-widest text-emerald-950/60 mb-4">
-                                            Informasi Kontak (Opsional)
-                                        </p>
-                                        <div className="space-y-4">
-                                            {/* Email */}
-                                            <div>
-                                                <label className="block text-xs font-bold uppercase tracking-wider text-emerald-950 mb-2">
-                                                    Alamat Email
-                                                </label>
-                                                <input
-                                                    type="email"
-                                                    value={data.email}
-                                                    onChange={(e) => setData('email', e.target.value)}
-                                                    placeholder="email@contoh.com"
-                                                    className="w-full px-4 py-3.5 border border-emerald-950/15 rounded-2xl focus:border-emerald-600 focus:ring-2 focus:ring-emerald-600/15 outline-none transition-all bg-emerald-50/50 focus:bg-white text-emerald-950 placeholder:text-emerald-950/40 font-medium text-sm md:text-base"
-                                                />
-                                                {errors.email && (
-                                                    <p className="mt-2 text-xs text-white bg-emerald-950 px-3.5 py-2 rounded-xl font-semibold">
-                                                        {errors.email}
-                                                    </p>
-                                                )}
-                                            </div>
-
-                                            {/* No HP */}
-                                            <div>
-                                                <label className="block text-xs font-bold uppercase tracking-wider text-emerald-950 mb-2">
-                                                    No WhatsApp
-                                                </label>
-                                                <input
-                                                    type="text"
-                                                    value={data.no_hp}
-                                                    onChange={(e) => setData('no_hp', e.target.value.replace(/\D/g, '').slice(0, 13))}
-                                                    placeholder="08xxxxxxxxxx"
-                                                    className="w-full px-4 py-3.5 border border-emerald-950/15 rounded-2xl focus:border-emerald-600 focus:ring-2 focus:ring-emerald-600/15 outline-none transition-all bg-emerald-50/50 focus:bg-white text-emerald-950 placeholder:text-emerald-950/40 font-medium font-mono text-sm md:text-base"
-                                                />
-                                                {errors.no_hp && (
-                                                    <p className="mt-2 text-xs text-white bg-emerald-950 px-3.5 py-2 rounded-xl font-semibold">
-                                                        {errors.no_hp}
-                                                    </p>
-                                                )}
-                                            </div>
-                                        </div>
-                                    </div>
-
-                                    <button
-                                        type="submit"
-                                        disabled={processing || isFormInvalid}
-                                        className="w-full mt-6 bg-emerald-600 hover:bg-emerald-700 text-white font-bold py-4 rounded-full shadow-lg shadow-emerald-950/15 transition-all duration-300 hover:scale-[1.01] disabled:opacity-50 disabled:cursor-not-allowed disabled:hover:scale-100 flex items-center justify-center gap-2 text-base cursor-pointer"
-                                    >
-                                        {processing ? 'Memproses...' : 'Daftar & Masuk'}
-                                    </button>
-                                </motion.form>
-                            )}
-                        </AnimatePresence>
+                                <button
+                                    type="submit"
+                                    disabled={processing || isFormInvalid}
+                                    className="w-full mt-6 bg-emerald-600 hover:bg-emerald-700 text-white font-bold py-4 rounded-full shadow-lg shadow-emerald-950/15 transition-all duration-300 hover:scale-[1.01] disabled:opacity-50 disabled:cursor-not-allowed disabled:hover:scale-100 flex items-center justify-center gap-2 text-base cursor-pointer"
+                                >
+                                    {processing ? 'Memproses...' : 'Daftar & Masuk'}
+                                </button>
+                            </motion.form>
+                        )}
 
                         {/* ═══ BAGIAN BAWAH: TOMBOL KEMBALI ═══ */}
                         <div className="mt-10 pt-7 border-t border-emerald-950/10 max-w-md mx-auto w-full">

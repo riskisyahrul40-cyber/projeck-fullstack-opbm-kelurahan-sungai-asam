@@ -1,19 +1,49 @@
-import { useState, useMemo } from 'react';
+import { useEffect, useState, useMemo, useRef } from 'react';
 import AppLayout from '@/Layouts/AppLayout';
-import { Head, useForm, usePage, router } from '@inertiajs/react';
+import Pilihan from '@/Components/Pilihan';
+import { kontrol, tombolRingan } from '@/Components/PanelOperasional';
+import { Head, Link, useForm, usePage, router } from '@inertiajs/react';
 import { motion, AnimatePresence } from 'framer-motion';
 
-export default function IuranIndex({ keluarga, tagihan_aktif, iuran, bulan, bulan_label, daftar_bulan, info_pembayaran }) {
-    const { flash, errors } = usePage().props;
+export default function IuranIndex({ keluarga, tagihan_aktif, tagihan_batal = [], iuran, bulan, bulan_label, daftar_bulan, info_pembayaran, tagihan_fokus }) {
+    const { errors } = usePage().props;
     const [showForm, setShowForm] = useState(false);
     const [metode, setMetode] = useState(null);
     const [selectedTagihan, setSelectedTagihan] = useState(null);
 
     const [filterJenis, setFilterJenis] = useState('ALL');
+    const [filterStatus, setFilterStatus] = useState('ALL');
+    const [cariRiwayat, setCariRiwayat] = useState('');
     const [showMonthPicker, setShowMonthPicker] = useState(false);
-    
-    // ⭐ State untuk Midtrans Loading
+    const tagihanSudahDifokuskan = useRef(null);
+
+    function resetFilter() {
+        setFilterJenis('ALL');
+        setFilterStatus('ALL');
+        setCariRiwayat('');
+    }
+
+    useEffect(() => {
+        tagihanSudahDifokuskan.current = null;
+        if (tagihan_fokus) resetFilter();
+    }, [tagihan_fokus, bulan]);
+
+    useEffect(() => {
+        if (!tagihan_fokus || tagihanSudahDifokuskan.current === tagihan_fokus || filterJenis !== 'ALL' || filterStatus !== 'ALL' || cariRiwayat) return;
+        const frame = requestAnimationFrame(() => {
+            const target = document.getElementById(`tagihan-${tagihan_fokus}`);
+            if (target) {
+                target.scrollIntoView({ block: 'center' });
+                tagihanSudahDifokuskan.current = tagihan_fokus;
+            }
+        });
+        return () => cancelAnimationFrame(frame);
+    }, [tagihan_fokus, bulan, filterJenis, filterStatus, cariRiwayat]);
+
     const [isPayingMidtrans, setIsPayingMidtrans] = useState(false);
+    const [tagihanDiperiksa, setTagihanDiperiksa] = useState(null);
+    const pemeriksaanMidtrans = useRef(null);
+    useEffect(() => () => pemeriksaanMidtrans.current?.abort(), []);
 
     const rupiah = (n) => 'Rp ' + Number(n || 0).toLocaleString('id-ID');
 
@@ -120,54 +150,104 @@ export default function IuranIndex({ keluarga, tagihan_aktif, iuran, bulan, bula
         });
     };
 
-    // ⭐ FUNGSI UNTUK MEMICU POP-UP MIDTRANS ⭐
-    const handlePaymentMidtrans = async (tagihanId) => {
+    async function permintaanMidtrans(url, tagihanId, signal) {
+        const response = await fetch(url, {
+            method: 'POST',
+            headers: {
+                Accept: 'application/json',
+                'Content-Type': 'application/json',
+                'X-CSRF-TOKEN': document.querySelector('meta[name="csrf-token"]').content,
+            },
+            body: JSON.stringify({ iuran_id: tagihanId }),
+            signal,
+        });
+        if (!response.ok) throw new Error('Midtrans tidak dapat dikonfirmasi.');
+
+        return response.json();
+    }
+
+    function tampilkanPembayaranLunas() {
+        setShowForm(false);
+        setMetode(null);
+        setSelectedTagihan(null);
+        router.flash('hasilTindakan', {
+            jenis: 'success',
+            pesan: 'Pembayaran terkonfirmasi dan lunas. Kuitansi tersedia di Riwayat Pembayaran.',
+        });
+        router.reload({ only: ['tagihan_aktif', 'iuran'] });
+    }
+
+    async function cekStatusMidtrans(tagihanId, percobaan = 1) {
+        if (pemeriksaanMidtrans.current) return;
+
+        const controller = new AbortController();
+        pemeriksaanMidtrans.current = controller;
+        setTagihanDiperiksa(tagihanId);
+
+        let status = null;
+        try {
+            for (let cek = 0; cek < percobaan && !controller.signal.aborted; cek++) {
+                if (cek > 0) await new Promise((selesai) => window.setTimeout(selesai, 1500));
+                if (controller.signal.aborted) return;
+
+                try {
+                    const hasil = await permintaanMidtrans('/midtrans/status', tagihanId, controller.signal);
+                    status = hasil.status;
+                } catch {
+                    if (controller.signal.aborted) return;
+                }
+
+                if (status === 'LUNAS') {
+                    tampilkanPembayaranLunas();
+                    return;
+                }
+                if (status === 'GAGAL') {
+                    router.flash('hasilTindakan', { jenis: 'error', pesan: 'Pembayaran gagal atau kedaluwarsa. Anda dapat membuka pembayaran baru.' });
+                    break;
+                }
+            }
+
+            if (controller.signal.aborted) return;
+            if (status === 'MENUNGGU') {
+                router.flash('hasilTindakan', { jenis: 'info', pesan: 'Midtrans belum mengonfirmasi pembayaran. Gunakan Cek Status Pembayaran sebelum membayar ulang.' });
+            } else if (!status) {
+                router.flash('hasilTindakan', { jenis: 'error', pesan: 'Status pembayaran belum dapat diperiksa. Coba Cek Status Pembayaran sebelum membayar ulang.' });
+            }
+            router.reload({ only: ['tagihan_aktif', 'iuran'] });
+        } finally {
+            pemeriksaanMidtrans.current = null;
+            if (!controller.signal.aborted) setTagihanDiperiksa(null);
+        }
+    }
+
+    async function handlePaymentMidtrans(tagihanId) {
         setIsPayingMidtrans(true);
         try {
-            const response = await fetch('/midtrans/create-transaction', {
-                method: 'POST',
-                headers: {
-                    'Content-Type': 'application/json',
-                    'X-CSRF-TOKEN': document.querySelector('meta[name="csrf-token"]').getAttribute('content')
-                },
-                body: JSON.stringify({ iuran_id: tagihanId })
-            });
-
-            const resData = await response.json();
-
-            if (resData.status === 'success' && resData.snap_token) {
-                // Panggil Snap Pop-up
-                window.snap.pay(resData.snap_token, {
-                    onSuccess: function () {
-                        alert("Pembayaran Berhasil!");
-                        // ⭐ PERBAIKAN: Beri jeda 2 detik agar Webhook Laravel selesai memproses database
-                        setTimeout(() => {
-                            router.reload({ only: ['tagihan_aktif', 'iuran'] });
-                        }, 2000); 
-                    },
-                    onPending: function () {
-                        alert("Menunggu pembayaran Anda!");
-                        setTimeout(() => {
-                            router.reload({ only: ['tagihan_aktif', 'iuran'] });
-                        }, 2000);
-                    },
-                    onError: function () {
-                        alert("Pembayaran Gagal!");
-                    },
-                    onClose: function () {
-                        alert('Anda menutup popup tanpa menyelesaikan pembayaran');
-                    }
-                });
-            } else {
-                alert("Gagal mendapatkan token pembayaran: " + (resData.message || 'Unknown error'));
+            if (!window.snap?.pay) {
+                router.flash('hasilTindakan', { jenis: 'error', pesan: 'Jendela Midtrans belum tersedia. Muat ulang halaman lalu coba kembali.' });
+                return;
             }
-        } catch (error) {
-            console.error(error);
-            alert("Terjadi kesalahan sistem saat menghubungi Midtrans.");
+
+            const hasil = await permintaanMidtrans('/midtrans/create-transaction', tagihanId);
+            if (hasil.status === 'LUNAS') {
+                tampilkanPembayaranLunas();
+                return;
+            }
+            if (hasil.status !== 'success' || !hasil.snap_token) throw new Error('Token tidak tersedia.');
+
+            window.snap.pay(hasil.snap_token, {
+                language: 'id',
+                onSuccess: () => cekStatusMidtrans(tagihanId, 5),
+                onPending: () => cekStatusMidtrans(tagihanId, 2),
+                onError: () => cekStatusMidtrans(tagihanId),
+                onClose: () => cekStatusMidtrans(tagihanId),
+            });
+        } catch {
+            router.flash('hasilTindakan', { jenis: 'error', pesan: 'Pembayaran online belum bisa dimulai. Silakan coba lagi.' });
         } finally {
             setIsPayingMidtrans(false);
         }
-    };
+    }
 
     const jenisList = {
         ALL: { label: 'Semua' },
@@ -178,18 +258,19 @@ export default function IuranIndex({ keluarga, tagihan_aktif, iuran, bulan, bula
         KEBERSIHAN: { label: 'Kebersihan' },
     };
 
-    const filteredTagihanAktif = useMemo(() => {
-        if (filterJenis === 'ALL') return tagihan_aktif;
-        return tagihan_aktif.filter((t) => t.jenis === filterJenis);
-    }, [tagihan_aktif, filterJenis]);
+    const tampilkanRiwayat = ['ALL', 'LUNAS'].includes(filterStatus);
+    const kataKunci = cariRiwayat.trim().toLowerCase();
+    const cocokJenis = (item) => filterJenis === 'ALL' || item.jenis === filterJenis;
+    const filteredTagihanAktif = tagihan_aktif.filter((item) =>
+        cocokJenis(item) && (filterStatus === 'ALL' || item.status === filterStatus));
+    const filteredTagihanBatal = ['ALL', 'DIBATALKAN'].includes(filterStatus) ? tagihan_batal.filter(cocokJenis) : [];
+    const filteredRiwayat = iuran.filter((item) => cocokJenis(item) && (
+        !kataKunci || [item.nama_lengkap, item.keterangan].some((teks) => teks?.toLowerCase().includes(kataKunci))
+    ));
 
-    const filteredRiwayat = useMemo(() => {
-        if (filterJenis === 'ALL') return iuran;
-        return iuran.filter((i) => i.jenis === filterJenis);
-    }, [iuran, filterJenis]);
-
-    const totalTagihanAktif = filteredTagihanAktif.reduce((sum, t) => sum + t.jumlah, 0);
-    const hasTagihanAktif = filteredTagihanAktif.length > 0;
+    const totalTagihanAktif = tagihan_aktif.reduce((sum, t) => sum + t.jumlah, 0);
+    const hasTagihanAktif = tagihan_aktif.length > 0;
+    const tampilkanRingkasanLunas = !hasTagihanAktif && iuran.length > 0 && filterStatus === 'ALL' && filterJenis === 'ALL' && !kataKunci;
 
     const allMonths = useMemo(() => {
         const year = bulan ? new Date(bulan).getFullYear() : new Date().getFullYear();
@@ -218,25 +299,6 @@ export default function IuranIndex({ keluarga, tagihan_aktif, iuran, bulan, bula
 
                 {/* ═══ NOTIFIKASI FLASH MESSAGE ═══ */}
                 <AnimatePresence>
-                    {flash?.success && (
-                        <motion.div
-                            initial={{ opacity: 0, y: -16 }}
-                            animate={{ opacity: 1, y: 0 }}
-                            exit={{ opacity: 0, y: -16 }}
-                            transition={{ duration: 0.4, ease: appleEase }}
-                            className="bg-emerald-50 border border-emerald-300 text-emerald-950 px-5 py-4 rounded-2xl shadow-xs flex items-center gap-3.5"
-                        >
-                            <div className="w-8 h-8 rounded-full bg-emerald-600 text-white flex items-center justify-center shrink-0">
-                                <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="2.5">
-                                    <path strokeLinecap="round" strokeLinejoin="round" d="M5 13l4 4L19 7" />
-                                </svg>
-                            </div>
-                            <div>
-                                <p className="text-[11px] font-bold uppercase tracking-widest text-emerald-700">Berhasil</p>
-                                <p className="text-sm font-semibold mt-0.5 text-emerald-950">{flash.success}</p>
-                            </div>
-                        </motion.div>
-                    )}
                 </AnimatePresence>
 
                 {errors.error && (
@@ -294,7 +356,7 @@ export default function IuranIndex({ keluarga, tagihan_aktif, iuran, bulan, bula
                                 )}
                             </div>
 
-                            <h1 className="text-2xl sm:text-3xl md:text-4xl font-extrabold text-white tracking-[-0.025em] truncate leading-tight">
+                            <h1 className="break-words text-2xl font-extrabold leading-tight tracking-[-0.025em] text-white sm:text-3xl md:text-4xl">
                                 {keluarga.tipe_keluarga === 'RUMAH_KOS' ? 'Rumah Kos ' : 'Keluarga '}
                                 <span className="text-transparent bg-clip-text bg-gradient-to-r from-emerald-300 via-white to-emerald-200">
                                     {keluarga.nama_kk}
@@ -306,7 +368,7 @@ export default function IuranIndex({ keluarga, tagihan_aktif, iuran, bulan, bula
                         </div>
 
                         <div
-                            className={`backdrop-blur-2xl rounded-3xl p-6 border min-w-[240px] shadow-xl ${
+                            className={`backdrop-blur-2xl rounded-3xl p-6 border min-w-0 shadow-xl md:min-w-[240px] ${
                                 hasTagihanAktif
                                     ? 'bg-red-950/75 border-red-400/35'
                                     : 'bg-emerald-900/60 border-emerald-400/30'
@@ -324,7 +386,7 @@ export default function IuranIndex({ keluarga, tagihan_aktif, iuran, bulan, bula
                             </p>
                             <p className="text-xs text-white/80 mt-1.5 font-medium">
                                 {hasTagihanAktif
-                                    ? `${filteredTagihanAktif.length} tagihan belum selesai`
+                                    ? `${tagihan_aktif.length} tagihan belum selesai`
                                     : 'Tidak ada tagihan belum bayar'}
                             </p>
                         </div>
@@ -406,8 +468,7 @@ export default function IuranIndex({ keluarga, tagihan_aktif, iuran, bulan, bula
                                     Akses Cepat
                                 </p>
                                 <div
-                                    className="flex overflow-x-auto gap-2 pb-1 -mx-1 px-1"
-                                    style={{ scrollbarWidth: 'none', msOverflowStyle: 'none' }}
+                                    className="flex flex-wrap gap-2"
                                 >
                                     {daftar_bulan.slice(0, 6).map((ym) => (
                                         <button
@@ -428,13 +489,12 @@ export default function IuranIndex({ keluarga, tagihan_aktif, iuran, bulan, bula
                     </div>
 
                     {/* FILTER KATEGORI */}
-                    <div
-                        className="flex overflow-x-auto gap-2 pb-1 -mx-4 px-4 sm:mx-0 sm:px-0"
-                        style={{ scrollbarWidth: 'none', msOverflowStyle: 'none' }}
-                    >
+                    <div className="flex flex-wrap gap-2">
                         {Object.entries(jenisList).map(([key, cfg]) => (
                             <button
                                 key={key}
+                                type="button"
+                                aria-pressed={filterJenis === key}
                                 onClick={() => setFilterJenis(key)}
                                 className={`flex-shrink-0 px-4 py-2 rounded-full text-xs font-bold transition-all whitespace-nowrap cursor-pointer ${
                                     filterJenis === key
@@ -445,6 +505,17 @@ export default function IuranIndex({ keluarga, tagihan_aktif, iuran, bulan, bula
                                 {cfg.label}
                             </button>
                         ))}
+                    </div>
+                    <div className="flex flex-wrap items-end gap-2">
+                        <Pilihan label="Status tagihan" className="w-full sm:w-64" value={filterStatus} onChange={setFilterStatus}>
+                            <option value="ALL">Semua status</option>
+                            <option value="BELUM">Belum bayar</option>
+                            <option value="MENUNGGU_VERIFIKASI">Menunggu verifikasi</option>
+                            <option value="LUNAS">Lunas</option>
+                            <option value="DITOLAK">Ditolak</option>
+                            <option value="DIBATALKAN">Dibatalkan</option>
+                        </Pilihan>
+                        <button type="button" onClick={resetFilter} className={tombolRingan}>Reset filter</button>
                     </div>
                 </motion.div>
 
@@ -473,30 +544,18 @@ export default function IuranIndex({ keluarga, tagihan_aktif, iuran, bulan, bula
                                         Total Belum Bayar
                                     </p>
                                     <p className="text-xl md:text-2xl font-extrabold text-red-700 mt-0.5 tabular-nums">
-                                        {rupiah(totalTagihanAktif)}
+                                        {rupiah(filteredTagihanAktif.reduce((sum, item) => sum + item.jumlah, 0))}
                                     </p>
                                 </div>
                             </div>
                         </div>
 
                         <div className="p-5 md:p-8 space-y-5">
-                            {/* Banner Peringatan Jatuh Tempo (Merah) */}
-                            <div className="bg-red-50 border border-red-200 text-red-900 rounded-2xl p-4 md:p-5 flex items-start gap-3.5">
-                                <span className="w-2.5 h-2.5 rounded-full bg-red-600 mt-1.5 shrink-0" />
-                                <div>
-                                    <p className="text-xs font-bold uppercase tracking-widest text-red-700">
-                                        Peringatan Jatuh Tempo
-                                    </p>
-                                    <p className="text-xs md:text-sm text-red-900/85 mt-1 leading-relaxed font-normal">
-                                        Harap selesaikan pembayaran sebelum tanggal 10 setiap bulannya untuk menghindari denda keterlambatan.
-                                    </p>
-                                </div>
-                            </div>
-
                             {filteredTagihanAktif.map((tagihan) => (
                                 <TagihanCard
                                     key={tagihan.id}
                                     tagihan={tagihan}
+                                    fokus={tagihan.id === tagihan_fokus}
                                     metode={selectedTagihan?.id === tagihan.id ? metode : null}
                                     onPilihMetode={(m) => pilihMetode(m, tagihan)}
                                     infoPembayaran={info_pembayaran}
@@ -508,12 +567,15 @@ export default function IuranIndex({ keluarga, tagihan_aktif, iuran, bulan, bula
                                     errors={errors}
                                     appleEase={appleEase}
                                     onMidtransPay={() => handlePaymentMidtrans(tagihan.id)}
-                                    isPayingMidtrans={isPayingMidtrans}
+                                    onCekStatus={() => cekStatusMidtrans(tagihan.id)}
+                                    sedangDiperiksa={tagihanDiperiksa === tagihan.id}
+                                    pengecekanBerjalan={tagihanDiperiksa !== null}
+                                    isPayingMidtrans={isPayingMidtrans || tagihanDiperiksa !== null}
                                 />
                             ))}
                         </div>
                     </motion.div>
-                ) : (
+                ) : tampilkanRingkasanLunas ? (
                     <motion.div
                         initial="hidden"
                         whileInView="visible"
@@ -527,15 +589,32 @@ export default function IuranIndex({ keluarga, tagihan_aktif, iuran, bulan, bula
                         </span>
                         <h3 className="text-xl font-extrabold text-emerald-950 tracking-tight">Tidak Ada Tagihan Belum Bayar</h3>
                         <p className="text-sm text-emerald-950/70 mt-1.5 max-w-md mx-auto leading-relaxed">
-                            {filterJenis === 'ALL'
-                                ? `Semua pembayaran ${bulan_label} sudah lunas. Terima kasih atas partisipasi Anda.`
-                                : `Tidak ada tagihan belum bayar untuk kategori ${jenisList[filterJenis].label} di bulan ini.`}
+                            Semua pembayaran {bulan_label} sudah lunas.
                         </p>
                     </motion.div>
+                ) : !tampilkanRiwayat && filteredTagihanBatal.length === 0 ? (
+                    <p role="status" className="rounded-3xl border border-emerald-950/10 bg-white p-6 text-center text-sm font-semibold">
+                        Tidak ada tagihan yang cocok.
+                    </p>
+                ) : null}
+
+                {filteredTagihanBatal.length > 0 && (
+                    <section className="rounded-3xl border border-slate-200 bg-white p-5 md:p-8">
+                        <h2 className="text-lg font-extrabold text-emerald-950">Tagihan Dibatalkan</h2>
+                        <ul className="mt-4 space-y-3">
+                            {filteredTagihanBatal.map((item) => (
+                                <li key={item.id} id={`tagihan-${item.id}`}
+                                    className={`rounded-2xl border border-slate-200 p-4 ${item.id === tagihan_fokus ? 'ring-2 ring-emerald-700' : ''}`}>
+                                    <p className="font-bold text-emerald-950">{item.nama_lengkap} · {rupiah(item.jumlah)}</p>
+                                    <p className="mt-1 break-words text-sm text-slate-700">Alasan: {item.alasan}</p>
+                                </li>
+                            ))}
+                        </ul>
+                    </section>
                 )}
 
                 {/* ═══ RIWAYAT BULAN INI ═══ */}
-                <motion.div
+                {tampilkanRiwayat && <motion.div
                     initial="hidden"
                     whileInView="visible"
                     viewport={{ once: true, amount: 0.1 }}
@@ -553,66 +632,66 @@ export default function IuranIndex({ keluarga, tagihan_aktif, iuran, bulan, bula
                             </p>
                         </div>
 
-                        <div className="flex flex-wrap items-center gap-2">
-                            <span className="inline-flex items-center gap-1.5 text-[11px] font-bold text-emerald-700 bg-emerald-50 border border-emerald-300 px-3 py-1 rounded-full">
-                                <span className="w-2 h-2 rounded-full bg-emerald-600" />
-                                Hijau = Sudah Bayar
-                            </span>
-                            <span className="inline-flex items-center gap-1.5 text-[11px] font-bold text-red-700 bg-red-50 border border-red-300 px-3 py-1 rounded-full">
-                                <span className="w-2 h-2 rounded-full bg-red-600" />
-                                Merah = Belum Bayar
-                            </span>
-                        </div>
+                        <label className="grid min-w-0 gap-1 text-sm font-bold lg:w-80">
+                            Cari di riwayat pembayaran
+                            <input type="search" value={cariRiwayat} maxLength={150} onChange={(event) => setCariRiwayat(event.target.value)}
+                                placeholder="Judul atau keterangan tagihan" className={kontrol} />
+                        </label>
                     </div>
 
                     <div className="overflow-x-auto">
-                        <table className="w-full min-w-[600px]">
-                            <thead className="bg-emerald-50/60 border-b border-emerald-950/10">
-                                <tr>
-                                    <th className="text-left px-6 md:px-8 py-4 text-[11px] font-bold text-emerald-950/60 uppercase tracking-widest">
+                        <table role="table" className="opbm-tabel-kartu w-full min-w-[750px]">
+                            <thead role="rowgroup" className="bg-emerald-50/60 border-b border-emerald-950/10">
+                                <tr role="row">
+                                    <th role="columnheader" className="text-left px-6 md:px-8 py-4 text-[11px] font-bold text-emerald-950/60 uppercase tracking-widest">
                                         Jenis
                                     </th>
-                                    <th className="text-left px-6 py-4 text-[11px] font-bold text-emerald-950/60 uppercase tracking-widest">
+                                    <th role="columnheader" className="text-left px-6 py-4 text-[11px] font-bold text-emerald-950/60 uppercase tracking-widest">
                                         Jumlah
                                     </th>
-                                    <th className="text-left px-6 py-4 text-[11px] font-bold text-emerald-950/60 uppercase tracking-widest">
+                                    <th role="columnheader" className="text-left px-6 py-4 text-[11px] font-bold text-emerald-950/60 uppercase tracking-widest">
                                         Metode
                                     </th>
-                                    <th className="text-left px-6 py-4 text-[11px] font-bold text-emerald-950/60 uppercase tracking-widest">
+                                    <th role="columnheader" className="text-left px-6 py-4 text-[11px] font-bold text-emerald-950/60 uppercase tracking-widest">
                                         Status
                                     </th>
-                                    <th className="text-left px-6 py-4 text-[11px] font-bold text-emerald-950/60 uppercase tracking-widest">
+                                    <th role="columnheader" className="text-left px-6 py-4 text-[11px] font-bold text-emerald-950/60 uppercase tracking-widest">
                                         Waktu Bayar
+                                    </th>
+                                    <th role="columnheader" className="text-left px-6 py-4 text-[11px] font-bold text-emerald-950/60 uppercase tracking-widest">
+                                        Kuitansi
                                     </th>
                                 </tr>
                             </thead>
-                            <tbody className="divide-y divide-emerald-950/10">
+                            <tbody role="rowgroup" className="divide-y divide-emerald-950/10">
                                 {filteredRiwayat.length === 0 ? (
-                                    <tr>
-                                        <td colSpan="5" className="text-center py-12 text-emerald-950/60 text-sm font-medium">
-                                            Belum ada riwayat pembayaran{' '}
-                                            {filterJenis !== 'ALL' && `untuk kategori ${jenisList[filterJenis].label}`} di bulan ini.
+                                    <tr role="row">
+                                        <td role="cell" colSpan="6" className="text-center py-12 text-emerald-950/60 text-sm font-medium">
+                                            {kataKunci || filterJenis !== 'ALL' || filterStatus !== 'ALL'
+                                                ? 'Tidak ada tagihan yang cocok.'
+                                                : 'Belum ada riwayat pembayaran di bulan ini.'}
                                         </td>
                                     </tr>
                                 ) : (
                                     filteredRiwayat.map((item) => {
                                         const sc = statusConfig(item.status);
                                         return (
-                                            <tr key={item.id} className={`transition-colors ${sc.rowBg}`}>
-                                                <td className={`px-6 md:px-8 py-4 ${sc.accent}`}>
+                                            <tr role="row" id={`tagihan-${item.id}`} key={item.id} className={`transition-colors ${sc.rowBg} ${item.id === tagihan_fokus ? 'outline outline-2 -outline-offset-2 outline-emerald-700' : ''}`}>
+                                                <td role="cell" data-kolom="Jenis" className={`px-6 md:px-8 py-4 ${sc.accent}`}>
                                                     <p className="font-bold text-emerald-950 text-sm">{item.nama_lengkap}</p>
+                                                    {item.keterangan && <p className="mt-1 break-words text-xs text-emerald-950/65">{item.keterangan}</p>}
                                                 </td>
-                                                <td className="px-6 py-4">
+                                                <td role="cell" data-kolom="Jumlah" className="px-6 py-4">
                                                     <p className={`font-extrabold whitespace-nowrap tabular-nums ${sc.amount}`}>
                                                         {rupiah(item.jumlah)}
                                                     </p>
                                                 </td>
-                                                <td className="px-6 py-4">
+                                                <td role="cell" data-kolom="Metode" className="px-6 py-4">
                                                     <span className="text-xs text-emerald-950 font-bold uppercase tracking-wider bg-white border border-emerald-950/10 px-3 py-1 rounded-full">
                                                         {item.metode || '-'}
                                                     </span>
                                                 </td>
-                                                <td className="px-6 py-4">
+                                                <td role="cell" data-kolom="Status" className="px-6 py-4">
                                                     <span
                                                         className={`inline-flex items-center gap-1.5 text-xs px-3 py-1 rounded-full font-bold border whitespace-nowrap ${sc.bg} ${sc.text} ${sc.border}`}
                                                     >
@@ -620,10 +699,20 @@ export default function IuranIndex({ keluarga, tagihan_aktif, iuran, bulan, bula
                                                         {sc.label}
                                                     </span>
                                                 </td>
-                                                <td className="px-6 py-4">
+                                                <td role="cell" data-kolom="Waktu Bayar" className="px-6 py-4">
                                                     <span className="text-sm text-emerald-950/75 whitespace-nowrap tabular-nums">
-                                                        {item.tgl_bayar || '-'}
+                                                        {item.tgl_bayar ? `${item.tgl_bayar} WIB` : 'Belum tercatat'}
                                                     </span>
+                                                    {item.waktu_konfirmasi && <span className="block text-xs text-emerald-950/65">Waktu konfirmasi</span>}
+                                                </td>
+                                                <td role="cell" data-kolom="Kuitansi" className="px-6 py-4">
+                                                    <a href={`/warga/iuran/${item.id}/kuitansi`} className="block whitespace-nowrap rounded-xl bg-emerald-50 px-3 py-2 text-center text-xs font-bold text-emerald-900 hover:bg-emerald-100">
+                                                        Unduh PDF
+                                                    </a>
+                                                    <a href={`/warga/iuran/${item.id}/kuitansi?lihat=1`} target="_blank" rel="noreferrer"
+                                                        className="mt-1 block text-center text-xs font-semibold text-emerald-800 underline">
+                                                        Lihat Kuitansi
+                                                    </a>
                                                 </td>
                                             </tr>
                                         );
@@ -632,7 +721,7 @@ export default function IuranIndex({ keluarga, tagihan_aktif, iuran, bulan, bula
                             </tbody>
                         </table>
                     </div>
-                </motion.div>
+                </motion.div>}
 
                 {/* ═══ BANTUAN ═══ */}
                 <motion.div
@@ -649,18 +738,16 @@ export default function IuranIndex({ keluarga, tagihan_aktif, iuran, bulan, bula
                                 Butuh Bantuan?
                             </p>
                             <p className="text-xs md:text-sm text-emerald-950/70 mt-0.5">
-                                Jika Anda mengalami kendala pembayaran, hubungi Bendahara RT secara langsung.
+                                Jika mengalami kendala pembayaran, hubungi pengurus RT melalui daftar kontak.
                             </p>
                         </div>
                     </div>
-                    <a
-                        href="https://wa.me/6282111111111"
-                        target="_blank"
-                        rel="noreferrer"
+                    <Link
+                        href="/warga/layanan/kontak"
                         className="w-full md:w-auto px-7 py-3.5 bg-emerald-600 hover:bg-emerald-700 text-white rounded-full text-sm font-bold shadow-md shadow-emerald-950/15 transition-all duration-300 text-center"
                     >
-                        Hubungi Bendahara
-                    </a>
+                        Lihat Kontak Pengurus
+                    </Link>
                 </motion.div>
 
             </div>
@@ -671,6 +758,7 @@ export default function IuranIndex({ keluarga, tagihan_aktif, iuran, bulan, bula
 // ⭐ KOMPONEN TAGIHAN CARD (Hanya Menampilkan Cash & Midtrans) ⭐
 function TagihanCard({
     tagihan,
+    fokus,
     metode,
     onPilihMetode,
     infoPembayaran,
@@ -682,12 +770,15 @@ function TagihanCard({
     errors,
     appleEase,
     onMidtransPay,
+    onCekStatus,
+    sedangDiperiksa,
+    pengecekanBerjalan,
     isPayingMidtrans,
 }) {
     const rupiah = (n) => 'Rp ' + Number(n || 0).toLocaleString('id-ID');
 
     return (
-        <div className="border border-red-200 rounded-3xl p-5 md:p-7 bg-red-50/25 shadow-xs">
+        <div id={`tagihan-${tagihan.id}`} className={`border border-red-200 rounded-3xl p-5 md:p-7 bg-red-50/25 shadow-xs ${fokus ? 'ring-2 ring-emerald-700' : ''}`}>
             <div className="flex items-start justify-between gap-4 mb-4 pb-4 border-b border-red-200/80">
                 <div className="min-w-0">
                     <div className="flex flex-wrap items-center gap-2 mb-2">
@@ -696,12 +787,19 @@ function TagihanCard({
                         </span>
                         <span className="inline-flex items-center gap-1 text-[10px] font-bold uppercase tracking-widest text-red-700 bg-red-50 border border-red-300 px-2.5 py-1 rounded-full">
                             <span className="w-1.5 h-1.5 rounded-full bg-red-600" />
-                            Belum Bayar
+                            {tagihan.status === 'DITOLAK' ? 'Pembayaran Ditolak' : tagihan.status === 'MENUNGGU_VERIFIKASI' ? 'Menunggu Verifikasi' : 'Belum Bayar'}
                         </span>
                     </div>
                     <p className="font-extrabold text-emerald-950 text-base md:text-lg truncate">
                         {tagihan.nama_lengkap}
                     </p>
+                    {tagihan.jatuh_tempo && <p className="mt-1 text-sm text-slate-700">Jatuh tempo {tagihan.jatuh_tempo}</p>}
+                    {tagihan.pembayaran_online && (
+                        <button type="button" onClick={onCekStatus} disabled={pengecekanBerjalan}
+                            className="mt-2 rounded-lg border border-emerald-200 bg-white px-3 py-1.5 text-xs font-bold text-emerald-800 hover:bg-emerald-50 disabled:opacity-50">
+                            {sedangDiperiksa ? 'Memeriksa…' : 'Cek Status Pembayaran'}
+                        </button>
+                    )}
                 </div>
                 <div className="text-right flex-shrink-0">
                     <p className="text-[11px] font-bold uppercase tracking-widest text-red-700">Nominal</p>
@@ -759,7 +857,7 @@ function TagihanCard({
                             onClick={() => onPilihMetode('MIDTRANS')}
                             badgeStyle="bg-blue-600 text-white"
                         />
-                    
+
                         {/* Opsi Cash */}
                         {infoPembayaran.metode_cash_aktif && (
                             <MetodeButton

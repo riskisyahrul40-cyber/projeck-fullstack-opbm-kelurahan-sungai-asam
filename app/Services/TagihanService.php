@@ -2,20 +2,58 @@
 
 namespace App\Services;
 
-use App\Models\Keluarga;
 use App\Models\Iuran;
+use App\Models\Keluarga;
 use App\Models\Pengaturan;
 use Carbon\Carbon;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\ValidationException;
 
 class TagihanService
 {
+    public function verifikasiPembayaran(string $id, string $rtId, string $pengurusId, array $data): string
+    {
+        $status = match ($data['action']) {
+            'APPROVE' => 'LUNAS',
+            'TOLAK' => 'DITOLAK',
+            'CANCEL' => 'BELUM',
+        };
+
+        return DB::transaction(function () use ($id, $rtId, $pengurusId, $data, $status) {
+            $iuran = Iuran::whereHas('keluarga', fn ($query) => $query->where('rt_id', $rtId))
+                ->lockForUpdate()->findOrFail($id);
+
+            if ($iuran->snap_token || ($iuran->payment_type && $iuran->status === 'LUNAS' && $iuran->status !== $status)) {
+                throw ValidationException::withMessages(['action' => 'Status pembayaran online mengikuti konfirmasi Midtrans.']);
+            }
+
+            if ($iuran->status !== $status) {
+                $iuran->update([
+                    'status' => $status,
+                    'tgl_bayar' => $status === 'LUNAS' ? ($data['tgl_bayar'] ?? now()) : null,
+                    'diverifikasi_oleh' => $status === 'BELUM' ? null : $pengurusId,
+                    'tgl_verifikasi' => $status === 'BELUM' ? null : now(),
+                    'catatan_verifikasi' => $data['catatan'] ?? null,
+                ]);
+            }
+
+            return match ($status) {
+                'LUNAS' => 'Pembayaran berhasil diverifikasi.',
+                'DITOLAK' => 'Bukti pembayaran telah ditolak.',
+                'BELUM' => 'Verifikasi dibatalkan.',
+            };
+        });
+    }
+
     /**
      * Generate tagihan bulanan untuk SEMUA KK aktif
      */
-    public function generateBulanan(string $bulan): array
+    public function generateBulanan(string $bulan, ?string $rtId = null): array
     {
         $bulanDate = Carbon::parse($bulan)->startOfMonth();
-        $keluarga = Keluarga::where('status', 'AKTIF')->get();
+        $keluarga = Keluarga::where('status', 'AKTIF')
+            ->when($rtId, fn ($query) => $query->where('rt_id', $rtId))
+            ->get();
 
         $sukses = 0;
         $skip = 0;
@@ -43,34 +81,25 @@ class TagihanService
     {
         $bulan = $bulan ? $bulan->copy()->startOfMonth() : now()->startOfMonth();
 
-        // Kalau KK tidak aktif, skip
-        if ($keluarga->status !== 'AKTIF') {
-            return false;
-        }
+        return DB::transaction(function () use ($keluarga, $bulan) {
+            $keluarga = Keluarga::where('status', 'AKTIF')->lockForUpdate()->find($keluarga->id);
+            if (! $keluarga || $keluarga->iuran()->termasukDibatalkan()->where('bulan', $bulan)->where('jenis', 'IURAN_SAMPAH')->exists()) {
+                return false;
+            }
 
-        // Cek sudah ada tagihan bulan ini?
-        $exists = Iuran::where('keluarga_id', $keluarga->id)
-            ->where('bulan', $bulan)
-            ->exists();
+            $pengaturan = Pengaturan::current();
+            $jumlah = $keluarga->tipe_keluarga === 'RUMAH_KOS' ? $pengaturan->iuran_kos : $pengaturan->iuran_kk;
+            $keluarga->iuran()->create([
+                'rt_id' => $keluarga->rt_id,
+                'jenis' => 'IURAN_SAMPAH',
+                'bulan' => $bulan,
+                'jatuh_tempo' => $bulan->copy()->day(10),
+                'jumlah' => $jumlah,
+                'status' => 'BELUM',
+            ]);
 
-        if ($exists) {
-            return false;
-        }
-
-        // Snapshot nominal dari pengaturan saat ini
-        $pengaturan = Pengaturan::current();
-        $jumlah = $keluarga->tipe_keluarga === 'RUMAH_KOS'
-            ? $pengaturan->iuran_kos
-            : $pengaturan->iuran_kk;
-
-        Iuran::create([
-            'keluarga_id' => $keluarga->id,
-            'bulan' => $bulan,
-            'jumlah' => $jumlah,
-            'status' => 'BELUM',
-        ]);
-
-        return true;
+            return true;
+        });
     }
 
     /**

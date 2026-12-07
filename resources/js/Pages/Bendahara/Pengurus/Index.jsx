@@ -1,9 +1,9 @@
+import Pilihan from '@/Components/Pilihan';
 import AppLayout from '@/Layouts/AppLayout';
-import { Head, useForm, usePage, router, Link } from '@inertiajs/react';
+import { Head, useForm, router, Link } from '@inertiajs/react';
 import { useState } from 'react';
 
 export default function PengurusIndex({ pengurus = [] }) {
-    const { flash } = usePage().props;
     const [showModal, setShowModal] = useState(false);
     const [showDelete, setShowDelete] = useState(null);
     const [showEdit, setShowEdit] = useState(null);
@@ -132,12 +132,6 @@ export default function PengurusIndex({ pengurus = [] }) {
             <Head title="Data Pengurus RT" />
             <div className="space-y-6 max-w-6xl mx-auto pb-12 text-emerald-950 font-sans antialiased">
 
-                {flash?.success && (
-                    <div className="bg-emerald-50 border border-emerald-200 p-4 rounded-2xl text-emerald-950 font-bold text-sm flex items-center gap-3 shadow-xs">
-                        <span className="w-2.5 h-2.5 rounded-full bg-emerald-600 shrink-0" />
-                        <span>{flash.success}</span>
-                    </div>
-                )}
 
                 {/* ═══ HERO HEADER ═══ */}
                 <div className="relative overflow-hidden rounded-[2rem] bg-emerald-950 text-white p-6 md:p-8 border border-white/10 shadow-xl shadow-emerald-950/15">
@@ -178,30 +172,30 @@ export default function PengurusIndex({ pengurus = [] }) {
                     </div>
 
                     <div className="overflow-x-auto">
-                        <table className="w-full text-sm text-left min-w-[720px]">
-                            <thead className="bg-white border-b border-emerald-950/10">
-                                <tr>
-                                    <th className="px-6 py-3.5 font-bold text-emerald-950/60 uppercase tracking-wider text-[11px]">
+                        <table role="table" className="opbm-tabel-kartu w-full text-sm text-left min-w-[720px]">
+                            <thead role="rowgroup" className="bg-white border-b border-emerald-950/10">
+                                <tr role="row">
+                                    <th role="columnheader" className="px-6 py-3.5 font-bold text-emerald-950/60 uppercase tracking-wider text-[11px]">
                                         Nama / Email
                                     </th>
-                                    <th className="px-6 py-3.5 font-bold text-emerald-950/60 uppercase tracking-wider text-[11px]">
+                                    <th role="columnheader" className="px-6 py-3.5 font-bold text-emerald-950/60 uppercase tracking-wider text-[11px]">
                                         No HP (Login)
                                     </th>
-                                    <th className="px-6 py-3.5 font-bold text-emerald-950/60 uppercase tracking-wider text-[11px] text-center">
+                                    <th role="columnheader" className="px-6 py-3.5 font-bold text-emerald-950/60 uppercase tracking-wider text-[11px] text-center">
                                         Jabatan
                                     </th>
-                                    <th className="px-6 py-3.5 font-bold text-emerald-950/60 uppercase tracking-wider text-[11px] text-center">
+                                    <th role="columnheader" className="px-6 py-3.5 font-bold text-emerald-950/60 uppercase tracking-wider text-[11px] text-center">
                                         Status
                                     </th>
-                                    <th className="px-6 py-3.5 font-bold text-emerald-950/60 uppercase tracking-wider text-[11px] text-right">
+                                    <th role="columnheader" className="px-6 py-3.5 font-bold text-emerald-950/60 uppercase tracking-wider text-[11px] text-right">
                                         Aksi
                                     </th>
                                 </tr>
                             </thead>
-                            <tbody className="divide-y divide-emerald-950/10">
+                            <tbody role="rowgroup" className="divide-y divide-emerald-950/10">
                                 {listPengurus.length === 0 ? (
-                                    <tr>
-                                        <td colSpan="5" className="text-center py-12">
+                                    <tr role="row">
+                                        <td role="cell" colSpan="5" className="text-center py-12">
                                             <p className="text-emerald-950 font-bold text-sm">
                                                 Belum ada data pengurus.
                                             </p>
@@ -214,11 +208,11 @@ export default function PengurusIndex({ pengurus = [] }) {
                                     listPengurus.map((p) => {
                                         const isAktif = p.status === 'AKTIF';
                                         return (
-                                            <tr
+                                            <tr role="row"
                                                 key={p.id}
                                                 className="hover:bg-emerald-50/35 transition-colors"
                                             >
-                                                <td className="px-6 py-4">
+                                                <td role="cell" data-kolom="Nama / Email" className="px-6 py-4">
                                                     <div className="flex items-center gap-3">
                                                         <div className="w-10 h-10 rounded-2xl bg-emerald-50 border border-emerald-200 text-emerald-700 flex items-center justify-center font-black shrink-0">
                                                             {String(p.nama || '?').charAt(0).toUpperCase()}
@@ -233,10 +227,10 @@ export default function PengurusIndex({ pengurus = [] }) {
                                                         </div>
                                                     </div>
                                                 </td>
-                                                <td className="px-6 py-4 font-mono text-emerald-950/80 text-xs tabular-nums whitespace-nowrap">
+                                                <td role="cell" data-kolom="No HP (Login)" className="px-6 py-4 font-mono text-emerald-950/80 text-xs tabular-nums whitespace-nowrap">
                                                     {p.no_hp}
                                                 </td>
-                                                <td className="px-6 py-4 text-center whitespace-nowrap">
+                                                <td role="cell" data-kolom="Jabatan" className="px-6 py-4 text-center whitespace-nowrap">
                                                     <span
                                                         className={`inline-block px-3 py-1 rounded-full text-[11px] font-bold border ${getJabatanColor(
                                                             p.role
@@ -245,7 +239,7 @@ export default function PengurusIndex({ pengurus = [] }) {
                                                         {getJabatanLabel(p.role)}
                                                     </span>
                                                 </td>
-                                                <td className="px-6 py-4 text-center whitespace-nowrap">
+                                                <td role="cell" data-kolom="Status" className="px-6 py-4 text-center whitespace-nowrap">
                                                     {isAktif ? (
                                                         <span className="inline-flex items-center gap-1.5 text-emerald-700 bg-emerald-50 border border-emerald-200 px-3 py-1 rounded-full text-xs font-bold">
                                                             <span className="w-1.5 h-1.5 rounded-full bg-emerald-600" />
@@ -258,7 +252,7 @@ export default function PengurusIndex({ pengurus = [] }) {
                                                         </span>
                                                     )}
                                                 </td>
-                                                <td className="px-6 py-4 text-right whitespace-nowrap">
+                                                <td role="cell" data-kolom="Aksi" className="px-6 py-4 text-right whitespace-nowrap">
                                                     <div className="flex justify-end gap-1.5">
                                                         <Link
                                                             href={`/bendahara/pengurus/${p.id}`}
@@ -303,7 +297,7 @@ export default function PengurusIndex({ pengurus = [] }) {
 
             {/* ═══ MODAL TAMBAH ═══ */}
             {showModal && (
-                <div className="fixed inset-0 bg-emerald-950/60 backdrop-blur-xs flex items-center justify-center p-4 z-50">
+                <div className="opbm-dialog fixed inset-0 bg-emerald-950/60 backdrop-blur-xs flex items-center justify-center p-4 z-50">
                     <div className="bg-white rounded-3xl shadow-2xl max-w-md w-full overflow-hidden border border-emerald-950/10 text-emerald-950">
                         <div className="bg-emerald-950 px-6 py-5 text-white">
                             <h3 className="font-black text-lg">Tambah Akun Pengurus</h3>
@@ -347,19 +341,16 @@ export default function PengurusIndex({ pengurus = [] }) {
                                 )}
                             </div>
                             <div>
-                                <label className="block text-xs font-bold text-emerald-950/70 uppercase tracking-wider mb-1.5">
-                                    Jabatan *
-                                </label>
-                                <select
+                                <Pilihan
+                                    label="Jabatan *"
                                     value={tambahForm.data.jabatan}
-                                    onChange={(e) => tambahForm.setData('jabatan', e.target.value)}
-                                    className="w-full border border-emerald-950/15 rounded-2xl p-3 text-sm font-bold bg-emerald-50/30 focus:bg-white focus:border-emerald-600 outline-none cursor-pointer"
+                                    onChange={(nilai) => tambahForm.setData('jabatan', nilai)}
                                     required
                                 >
                                     <option value="bendahara">Bendahara</option>
                                     <option value="sekretaris">Sekretaris</option>
                                     <option value="petugas_cash">Penagih Cash</option>
-                                </select>
+                                </Pilihan>
                                 {tambahForm.errors.jabatan && (
                                     <p className="text-xs text-rose-900 font-bold mt-1">
                                         {tambahForm.errors.jabatan}
@@ -423,7 +414,7 @@ export default function PengurusIndex({ pengurus = [] }) {
 
             {/* ═══ MODAL EDIT ═══ */}
             {showEdit && (
-                <div className="fixed inset-0 bg-emerald-950/60 backdrop-blur-xs flex items-center justify-center p-4 z-50">
+                <div className="opbm-dialog fixed inset-0 bg-emerald-950/60 backdrop-blur-xs flex items-center justify-center p-4 z-50">
                     <div className="bg-white rounded-3xl shadow-2xl max-w-md w-full overflow-hidden border border-emerald-950/10 text-emerald-950">
                         <div className="bg-emerald-950 px-6 py-5 text-white">
                             <h3 className="font-black text-lg">Edit Data Pengurus</h3>
@@ -466,19 +457,16 @@ export default function PengurusIndex({ pengurus = [] }) {
                             </div>
                             {showEdit.role !== 'admin' && (
                                 <div>
-                                    <label className="block text-xs font-bold text-emerald-950/70 uppercase tracking-wider mb-1.5">
-                                        Jabatan *
-                                    </label>
-                                    <select
+                                    <Pilihan
+                                        label="Jabatan *"
                                         value={editForm.data.jabatan}
-                                        onChange={(e) => editForm.setData('jabatan', e.target.value)}
-                                        className="w-full border border-emerald-950/15 rounded-2xl p-3 text-sm font-bold bg-emerald-50/30 focus:bg-white focus:border-emerald-600 outline-none cursor-pointer"
+                                        onChange={(nilai) => editForm.setData('jabatan', nilai)}
                                         required
                                     >
                                         <option value="bendahara">Bendahara</option>
                                         <option value="sekretaris">Sekretaris</option>
                                         <option value="petugas_cash">Penagih Cash</option>
-                                    </select>
+                                    </Pilihan>
                                 </div>
                             )}
                             <div>
@@ -521,7 +509,7 @@ export default function PengurusIndex({ pengurus = [] }) {
 
             {/* ═══ MODAL RESET PASSWORD ═══ */}
             {showReset && (
-                <div className="fixed inset-0 bg-emerald-950/60 backdrop-blur-xs flex items-center justify-center p-4 z-50">
+                <div className="opbm-dialog fixed inset-0 bg-emerald-950/60 backdrop-blur-xs flex items-center justify-center p-4 z-50">
                     <div className="bg-white rounded-3xl shadow-2xl max-w-sm w-full overflow-hidden border border-emerald-950/10 text-emerald-950">
                         <div className="bg-emerald-950 px-6 py-5 text-white">
                             <h3 className="font-black text-lg">Reset Password</h3>
@@ -569,7 +557,7 @@ export default function PengurusIndex({ pengurus = [] }) {
 
             {/* ═══ MODAL HAPUS ═══ */}
             {showDelete && (
-                <div className="fixed inset-0 bg-emerald-950/60 backdrop-blur-xs flex items-center justify-center p-4 z-50">
+                <div className="opbm-dialog fixed inset-0 bg-emerald-950/60 backdrop-blur-xs flex items-center justify-center p-4 z-50">
                     <div className="bg-white rounded-3xl shadow-2xl max-w-sm w-full overflow-hidden border border-emerald-950/10 text-emerald-950">
                         <div className="bg-rose-900 px-6 py-4 text-white">
                             <h3 className="font-black text-base">Konfirmasi Hapus</h3>
