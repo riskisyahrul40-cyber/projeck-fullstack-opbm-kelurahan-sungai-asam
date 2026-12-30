@@ -21,6 +21,44 @@ export default function WargaDashboard({ statistik = {}, tagihan = [], user, riw
 
     // Effect: Polling cek verifikasi pembayaran setiap 15 detik
     useEffect(() => {
+        const AudioContext = window.AudioContext ?? window.webkitAudioContext;
+        let konteksSuara;
+        let timerNotifikasi;
+
+        function siapkanSuara() {
+            if (!AudioContext) return;
+
+            try {
+                konteksSuara ??= new AudioContext();
+                if (konteksSuara.state === 'suspended') {
+                    konteksSuara.resume().catch(() => {});
+                }
+            } catch {
+                // Notifikasi visual tetap tersedia jika audio diblokir browser.
+            }
+        }
+
+        function putarSuaraNotifikasi() {
+            if (konteksSuara?.state !== 'running') return;
+
+            const mulai = konteksSuara.currentTime;
+            const nada = konteksSuara.createOscillator();
+            const volume = konteksSuara.createGain();
+
+            nada.frequency.value = 880;
+            volume.gain.setValueAtTime(0, mulai);
+            volume.gain.linearRampToValueAtTime(0.12, mulai + 0.02);
+            volume.gain.exponentialRampToValueAtTime(0.001, mulai + 0.23);
+            nada.connect(volume);
+            volume.connect(konteksSuara.destination);
+            nada.start(mulai);
+            nada.stop(mulai + 0.24);
+        }
+
+        window.addEventListener('click', siapkanSuara, true);
+        window.addEventListener('keydown', siapkanSuara, true);
+        if (navigator.userActivation?.hasBeenActive) siapkanSuara();
+
         const interval = setInterval(() => {
             router.reload({
                 only: ['statistik', 'tagihan', 'riwayat_pembayaran'],
@@ -30,18 +68,22 @@ export default function WargaDashboard({ statistik = {}, tagihan = [], user, riw
                     const newTunggakan = page.props.statistik.total_tunggakan;
                     if (newTunggakan < prevTunggakanRef.current) {
                         setShowNotif(true);
-                        try {
-                            const audio = new Audio('/notif.mp3');
-                            audio.play().catch(() => {});
-                        } catch (e) {}
-                        setTimeout(() => setShowNotif(false), 6000);
+                        putarSuaraNotifikasi();
+                        clearTimeout(timerNotifikasi);
+                        timerNotifikasi = setTimeout(() => setShowNotif(false), 6000);
                     }
                     prevTunggakanRef.current = newTunggakan;
                 },
             });
         }, 15000);
 
-        return () => clearInterval(interval);
+        return () => {
+            clearInterval(interval);
+            clearTimeout(timerNotifikasi);
+            window.removeEventListener('click', siapkanSuara, true);
+            window.removeEventListener('keydown', siapkanSuara, true);
+            konteksSuara?.close().catch(() => {});
+        };
     }, []);
 
     const jam = waktu.toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit' }).replace(/\./g, ':');
@@ -327,7 +369,7 @@ export default function WargaDashboard({ statistik = {}, tagihan = [], user, riw
                                 return (
                                     <div
                                         key={t.id}
-                                        className={`px-6 md:px-8 py-5 flex justify-between items-center transition-colors duration-200 group ${style.rowBg}`}
+                                        className={`px-6 md:px-8 py-5 flex justify-between items-center gap-3 transition-colors duration-200 group ${style.rowBg}`}
                                     >
                                         <div className="flex items-center gap-4">
                                             <div
@@ -341,16 +383,28 @@ export default function WargaDashboard({ statistik = {}, tagihan = [], user, riw
                                             </div>
                                         </div>
 
-                                        <div className="text-right">
+                                        <div className="flex shrink-0 flex-col items-end text-right">
                                             <p className={`font-extrabold text-base md:text-lg tabular-nums ${style.amountColor}`}>
                                                 {rupiah(t.jumlah)}
                                             </p>
-                                            <span
-                                                className={`inline-flex items-center gap-1.5 text-[10px] font-bold px-3 py-0.5 rounded-full mt-1 ${style.badgeBg}`}
-                                            >
-                                                <span className={`w-1.5 h-1.5 rounded-full ${style.dotColor}`} />
-                                                {style.label}
-                                            </span>
+                                            {t.status !== 'BELUM' && (
+                                                <span
+                                                    className={`inline-flex items-center gap-1.5 text-[10px] font-bold px-3 py-0.5 rounded-full mt-1 ${style.badgeBg}`}
+                                                >
+                                                    <span className={`w-1.5 h-1.5 rounded-full ${style.dotColor}`} />
+                                                    {style.label}
+                                                </span>
+                                            )}
+                                            {['BELUM', 'DITOLAK'].includes(t.status) && (
+                                                <Link
+                                                    href="/warga/iuran"
+                                                    data={{ tagihan: t.id }}
+                                                    aria-label={`Bayar ${t.judul}`}
+                                                    className="mt-2 inline-flex min-h-9 items-center justify-center rounded-full bg-emerald-700 px-4 text-xs font-bold text-white transition-colors hover:bg-emerald-800 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-emerald-700"
+                                                >
+                                                    Bayar
+                                                </Link>
+                                            )}
                                         </div>
                                     </div>
                                 );
