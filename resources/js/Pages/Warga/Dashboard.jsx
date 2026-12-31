@@ -21,43 +21,7 @@ export default function WargaDashboard({ statistik = {}, tagihan = [], user, riw
 
     // Effect: Polling cek verifikasi pembayaran setiap 15 detik
     useEffect(() => {
-        const AudioContext = window.AudioContext ?? window.webkitAudioContext;
-        let konteksSuara;
         let timerNotifikasi;
-
-        function siapkanSuara() {
-            if (!AudioContext) return;
-
-            try {
-                konteksSuara ??= new AudioContext();
-                if (konteksSuara.state === 'suspended') {
-                    konteksSuara.resume().catch(() => {});
-                }
-            } catch {
-                // Notifikasi visual tetap tersedia jika audio diblokir browser.
-            }
-        }
-
-        function putarSuaraNotifikasi() {
-            if (konteksSuara?.state !== 'running') return;
-
-            const mulai = konteksSuara.currentTime;
-            const nada = konteksSuara.createOscillator();
-            const volume = konteksSuara.createGain();
-
-            nada.frequency.value = 880;
-            volume.gain.setValueAtTime(0, mulai);
-            volume.gain.linearRampToValueAtTime(0.12, mulai + 0.02);
-            volume.gain.exponentialRampToValueAtTime(0.001, mulai + 0.23);
-            nada.connect(volume);
-            volume.connect(konteksSuara.destination);
-            nada.start(mulai);
-            nada.stop(mulai + 0.24);
-        }
-
-        window.addEventListener('click', siapkanSuara, true);
-        window.addEventListener('keydown', siapkanSuara, true);
-        if (navigator.userActivation?.hasBeenActive) siapkanSuara();
 
         const interval = setInterval(() => {
             router.reload({
@@ -68,7 +32,6 @@ export default function WargaDashboard({ statistik = {}, tagihan = [], user, riw
                     const newTunggakan = page.props.statistik.total_tunggakan;
                     if (newTunggakan < prevTunggakanRef.current) {
                         setShowNotif(true);
-                        putarSuaraNotifikasi();
                         clearTimeout(timerNotifikasi);
                         timerNotifikasi = setTimeout(() => setShowNotif(false), 6000);
                     }
@@ -80,9 +43,6 @@ export default function WargaDashboard({ statistik = {}, tagihan = [], user, riw
         return () => {
             clearInterval(interval);
             clearTimeout(timerNotifikasi);
-            window.removeEventListener('click', siapkanSuara, true);
-            window.removeEventListener('keydown', siapkanSuara, true);
-            konteksSuara?.close().catch(() => {});
         };
     }, []);
 
